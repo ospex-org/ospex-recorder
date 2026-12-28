@@ -1,0 +1,591 @@
+{
+  "formats": {
+    "ospex.model-pick.v1": "0xd37a43bb0098318ce8a9e9953542f12204d92068ed297f4527e67d9f6424d3b0",
+    "ospex.person-pick.v1": "0x6aac2478405a25d7f23b01c1ea9854723c79af4ed1b1c48da76c6c86fefdd214",
+    "ospex.rule-pick.v1": "0xc1541976500603c1638f0098dabe0ebb8cccfe159dda2e71a2da9ece64e2ca8c"
+  },
+  "good": [
+    {
+      "file": "model-spread.entry",
+      "format": "ospex.model-pick.v1",
+      "bytes": 1222,
+      "sha256": "9c32cc1cf65e001adf7e8e2f215381fecdb50a66c9983896240da9f1ec5d8127",
+      "keccak256": "0xd798f2d5bdec353aa007fbd3ba3ea5bc84270605e9543d91536d1f0ee4fff733"
+    },
+    {
+      "file": "model-moneyline.entry",
+      "format": "ospex.model-pick.v1",
+      "bytes": 1024,
+      "sha256": "67dce812dd0fe778626cf1f6cf9db40fceb6d6d5fbb47beac06436eb47d38940",
+      "keccak256": "0x6f59a12ac9eeef480aed3c69f6aa61a72602e54cf005ca1f1c316b33c13e92f0"
+    },
+    {
+      "file": "model-total.entry",
+      "format": "ospex.model-pick.v1",
+      "bytes": 766,
+      "sha256": "9015a663747b2014b71360ce2aacb2a851b1a9e34235f15ad5de1ba3696757d8",
+      "keccak256": "0x13b4deca41a73cc9431a65916565ac9badd760a13b77d04a4280cfa399b08e5f"
+    },
+    {
+      "file": "model-goalie-not-known.entry",
+      "format": "ospex.model-pick.v1",
+      "bytes": 820,
+      "sha256": "ef83629f3f9a7c72f9616b4c5ab2a699475f26751c576ef9679591275d1f9633",
+      "keccak256": "0x0b8b5d21764a1aca43523e668bf201c80d4470ea3b06cec3d2220bec0506bba2"
+    },
+    {
+      "file": "model-largest-in-plain-letters.entry",
+      "format": "ospex.model-pick.v1",
+      "bytes": 3793,
+      "sha256": "d94c7d90362ff32aeba667209e0214661fc1ef2723a7dcc1add95da6d5a522e1",
+      "keccak256": "0x3ca60642920adb8a9fa48e79af789ea875b0488ed3c6f012a009854f1cb6d655"
+    },
+    {
+      "file": "model-of-4096-bytes.entry",
+      "format": "ospex.model-pick.v1",
+      "bytes": 4096,
+      "sha256": "2a915a35dff6e61a4b20f15b00e1865ab16a915776836ccbb9203ec17b1a5547",
+      "keccak256": "0xeb343236f09db328e8eb0e1f73244db43a22a8a1a5e06cac97f4cc4c238fa882"
+    },
+    {
+      "file": "rule-spread.entry",
+      "format": "ospex.rule-pick.v1",
+      "bytes": 394,
+      "sha256": "28bd7e42762d669dd82d54a640af799f1d3703d29e486c53bfd85b763ddde353",
+      "keccak256": "0x800ae16d6b11ca9aa8e793ded17c97a6b940fe01257b0e932733030dae963928"
+    },
+    {
+      "file": "rule-moneyline.entry",
+      "format": "ospex.rule-pick.v1",
+      "bytes": 366,
+      "sha256": "6532aaa92fdce57343d3673461553d33eb4bd77f7cafc27bc5bc658ac48d23b1",
+      "keccak256": "0x2010d99db970c43c0f33560e6b7b169a42abe46ca900873f4a547a6e2c3e574e"
+    },
+    {
+      "file": "rule-total.entry",
+      "format": "ospex.rule-pick.v1",
+      "bytes": 372,
+      "sha256": "f48d0d5b6b73f540814741708ff9c1fe0df23bc7fb2a20b31fa634e0fbf90c52",
+      "keccak256": "0x196f9a85ee9e45f79c8ddf1c05b7c6e17dd35d68d3a19528d070b4b9f29060ef"
+    },
+    {
+      "file": "person-with-words.entry",
+      "format": "ospex.person-pick.v1",
+      "bytes": 410,
+      "sha256": "3344a6c451ec65a67a950cf38cb7d84e718b0ae6b61558c9b463745c1ac93c50",
+      "keccak256": "0x7c33238a43b3b4d5faa27ff44b2cb97cbb8bd0672cab32855605d542b9a80092"
+    },
+    {
+      "file": "person-without-words.entry",
+      "format": "ospex.person-pick.v1",
+      "bytes": 335,
+      "sha256": "e8900e4641998e0738e3783872263cacb6fd7957e8bf572e07666fc2e00f5162",
+      "keccak256": "0x43f6092c4c457f68dc3d0886ba8474a57aed2dcf70ea28a4d40f913f0ac7f9fa"
+    },
+    {
+      "file": "person-at-the-bounds.entry",
+      "format": "ospex.person-pick.v1",
+      "bytes": 1153,
+      "sha256": "72878528cdad31a4a93576426b1422b1d25283600a3961381e2e5b10ff0233a8",
+      "keccak256": "0x0ecbb9ba8f585c609e1ce21339dc74ef904b377470bda27fc4d83df263e74663"
+    }
+  ],
+  "refused": [
+    {
+      "file": "no-bytes.entry",
+      "reason": "it has no bytes"
+    },
+    {
+      "file": "of-4097-bytes.entry",
+      "reason": "it has more than 4,096 bytes"
+    },
+    {
+      "file": "a-mark-of-the-byte-order.entry",
+      "reason": "it begins with a mark of the byte order"
+    },
+    {
+      "file": "not-utf-8.entry",
+      "reason": "it is not UTF-8"
+    },
+    {
+      "file": "cut-off.entry",
+      "reason": "it is not JSON"
+    },
+    {
+      "file": "a-number-that-is-none.entry",
+      "reason": "it is not JSON"
+    },
+    {
+      "file": "a-list.entry",
+      "reason": "it is not an object"
+    },
+    {
+      "file": "a-side-that-is-there-twice.entry",
+      "reason": "a field is there twice"
+    },
+    {
+      "file": "fields-in-another-order.entry",
+      "reason": "its fields are in another order"
+    },
+    {
+      "file": "a-zero-too-many.entry",
+      "reason": "a number is written another way"
+    },
+    {
+      "file": "an-exponent.entry",
+      "reason": "a number is written another way"
+    },
+    {
+      "file": "a-minus-zero.entry",
+      "reason": "a number is written another way"
+    },
+    {
+      "file": "a-format-that-is-not-known.entry",
+      "reason": "format: it is not one of ospex.model-pick.v1, ospex.rule-pick.v1, ospex.person-pick.v1"
+    },
+    {
+      "file": "a-league-that-is-not-known.entry",
+      "reason": "game.league: it is not one of nba, nhl"
+    },
+    {
+      "file": "a-market-that-is-not-known.entry",
+      "reason": "market: it is not one of moneyline, spread, total"
+    },
+    {
+      "file": "a-game-that-is-no-object.entry",
+      "reason": "game.league: it is not one of nba, nhl"
+    },
+    {
+      "file": "a-read-that-is-no-object.entry",
+      "reason": "read: it is not an object"
+    },
+    {
+      "file": "a-field-too-many.entry",
+      "reason": "stake: this entry has no such field"
+    },
+    {
+      "file": "a-field-too-many-inside.entry",
+      "reason": "price.home: this entry has no such field"
+    },
+    {
+      "file": "a-field-with-letters-beyond-ascii.entry",
+      "reason": "\\u202eunits: this entry has no such field"
+    },
+    {
+      "file": "a-field-missing.entry",
+      "reason": "units: it is missing"
+    },
+    {
+      "file": "one-price-alone.entry",
+      "reason": "price.over: it is missing"
+    },
+    {
+      "file": "an-author-not-in-lower-case.entry",
+      "reason": "author: it is not 0x and 40 hex digits in lower case"
+    },
+    {
+      "file": "an-author-cut-short.entry",
+      "reason": "author: it is not 0x and 40 hex digits in lower case"
+    },
+    {
+      "file": "a-game-of-zero.entry",
+      "reason": "game.id: it is not a whole number from 1 to 9007199254740991"
+    },
+    {
+      "file": "a-game-as-a-text.entry",
+      "reason": "game.id: it is not a whole number from 1 to 9007199254740991"
+    },
+    {
+      "file": "a-game-past-the-largest-whole-number.entry",
+      "reason": "game.id: it is not a whole number from 1 to 9007199254740991"
+    },
+    {
+      "file": "a-block-of-zero.entry",
+      "reason": "read.block: it is not a whole number from 1 to 9007199254740991"
+    },
+    {
+      "file": "a-team-of-65-characters.entry",
+      "reason": "game.away: it has more than 64 characters"
+    },
+    {
+      "file": "a-team-of-spaces.entry",
+      "reason": "game.home: it has no word"
+    },
+    {
+      "file": "a-team-beyond-ascii.entry",
+      "reason": "game.home: it is not printable ASCII"
+    },
+    {
+      "file": "a-read-in-milliseconds.entry",
+      "reason": "read.time: it is not a whole number from 1000000000 to 9999999999"
+    },
+    {
+      "file": "a-number-taken-in-milliseconds.entry",
+      "reason": "read.taken: it is not a whole number from 1000000000 to 9999999999"
+    },
+    {
+      "file": "a-time-of-nine-digits.entry",
+      "reason": "read.time: it is not a whole number from 1000000000 to 9999999999"
+    },
+    {
+      "file": "a-side-of-another-market.entry",
+      "reason": "side: it is not one of over, under"
+    },
+    {
+      "file": "a-total-on-a-spread.entry",
+      "reason": "side: it is not one of away, home"
+    },
+    {
+      "file": "a-moneyline-with-a-line.entry",
+      "reason": "line: this entry has no such field"
+    },
+    {
+      "file": "a-spread-that-does-not-mirror.entry",
+      "reason": "line: its two sides do not mirror each other"
+    },
+    {
+      "file": "a-spread-with-one-line.entry",
+      "reason": "line: it is not an object"
+    },
+    {
+      "file": "a-spread-of-1000-points.entry",
+      "reason": "line.away: it is not a number below 1000 either way with at most 1 decimal place"
+    },
+    {
+      "file": "a-spread-with-two-places.entry",
+      "reason": "line.away: it is not a number below 1000 either way with at most 1 decimal place"
+    },
+    {
+      "file": "a-total-of-1000-points.entry",
+      "reason": "line: it is not a number below 1000 either way with at most 1 decimal place"
+    },
+    {
+      "file": "a-total-of-zero.entry",
+      "reason": "line: it is not above 0"
+    },
+    {
+      "file": "a-total-below-zero.entry",
+      "reason": "line: it is not above 0"
+    },
+    {
+      "file": "a-price-inside-100.entry",
+      "reason": "price.under: it is not a whole number from 100 to 100000, plus or minus"
+    },
+    {
+      "file": "a-price-above-100000.entry",
+      "reason": "price.over: it is not a whole number from 100 to 100000, plus or minus"
+    },
+    {
+      "file": "a-decimal-price.entry",
+      "reason": "price.over: it is not a whole number from 100 to 100000, plus or minus"
+    },
+    {
+      "file": "no-units.entry",
+      "reason": "units: it is not a whole number from 1 to 5"
+    },
+    {
+      "file": "six-units.entry",
+      "reason": "units: it is not a whole number from 1 to 5"
+    },
+    {
+      "file": "a-unit-and-a-half.entry",
+      "reason": "units: it is not a whole number from 1 to 5"
+    },
+    {
+      "file": "a-model-with-two-units.entry",
+      "reason": "units: it is not 1"
+    },
+    {
+      "file": "a-rule-with-two-units.entry",
+      "reason": "units: it is not 1"
+    },
+    {
+      "file": "units-of-true.entry",
+      "reason": "units: it is not a whole number from 1 to 5"
+    },
+    {
+      "file": "words-of-801-characters.entry",
+      "reason": "words: it has more than 800 characters"
+    },
+    {
+      "file": "words-that-are-empty.entry",
+      "reason": "words: it has no word"
+    },
+    {
+      "file": "words-of-wide-spaces.entry",
+      "reason": "words: it has no word"
+    },
+    {
+      "file": "words-as-a-number.entry",
+      "reason": "words: it is not a text"
+    },
+    {
+      "file": "a-rule-in-capitals.entry",
+      "reason": "rule: it is not a name of lower-case letters, digits and single hyphens"
+    },
+    {
+      "file": "a-rule-with-no-name.entry",
+      "reason": "rules: it is not a name of lower-case letters, digits and single hyphens"
+    },
+    {
+      "file": "a-rule-of-65-characters.entry",
+      "reason": "rule: it has more than 64 characters"
+    },
+    {
+      "file": "a-hash-cut-short.entry",
+      "reason": "asked.record: it is not 64 hex digits in lower case"
+    },
+    {
+      "file": "a-hash-in-capitals.entry",
+      "reason": "asked.prompt: it is not 64 hex digits in lower case"
+    },
+    {
+      "file": "a-chance-with-five-places.entry",
+      "reason": "wins: it is not a number from 0 to 1 with at most 4 decimal places"
+    },
+    {
+      "file": "a-chance-in-percent.entry",
+      "reason": "beatsClose: it is not a number from 0 to 1 with at most 4 decimal places"
+    },
+    {
+      "file": "a-chance-below-zero.entry",
+      "reason": "wins: it is not a number from 0 to 1 with at most 4 decimal places"
+    },
+    {
+      "file": "a-rating-of-six.entry",
+      "reason": "news: it is not a whole number from 1 to 5"
+    },
+    {
+      "file": "a-rating-of-zero.entry",
+      "reason": "trend: it is not a whole number from 1 to 5"
+    },
+    {
+      "file": "a-driver-that-is-not-known.entry",
+      "reason": "driver: it is not one of valuation, trend, consensus, news, softness, none"
+    },
+    {
+      "file": "no-driver-beside-a-rating-of-four.entry",
+      "reason": "driver: it is none exactly when every rating is 1"
+    },
+    {
+      "file": "a-driver-beside-ratings-of-one.entry",
+      "reason": "driver: it is none exactly when every rating is 1"
+    },
+    {
+      "file": "a-passing-in-words.entry",
+      "reason": "wouldPass: it is not true or false"
+    },
+    {
+      "file": "a-close-line-on-a-moneyline.entry",
+      "reason": "closePrice: it is missing"
+    },
+    {
+      "file": "a-close-price-inside-100.entry",
+      "reason": "closePrice: it is not a whole number from 100 to 100000, plus or minus"
+    },
+    {
+      "file": "a-close-line-with-two-places.entry",
+      "reason": "closeLine: it is not a number below 1000 either way with at most 1 decimal place"
+    },
+    {
+      "file": "a-close-of-zero-on-a-total.entry",
+      "reason": "closeLine: it is not above 0"
+    },
+    {
+      "file": "goalies-in-basketball.entry",
+      "reason": "goalies: this entry has no such field"
+    },
+    {
+      "file": "no-goalies-in-hockey.entry",
+      "reason": "goalies: it is missing"
+    },
+    {
+      "file": "a-goalie-with-no-name.entry",
+      "reason": "goalies.away: it has no word"
+    },
+    {
+      "file": "a-goalie-of-61-characters.entry",
+      "reason": "goalies.home: it has more than 60 characters"
+    },
+    {
+      "file": "players-that-are-no-list.entry",
+      "reason": "players: it is not a list"
+    },
+    {
+      "file": "seven-players.entry",
+      "reason": "players: it has more than 6 players"
+    },
+    {
+      "file": "a-player-of-neither-team.entry",
+      "reason": "players.1.team: it is not one of away, home"
+    },
+    {
+      "file": "a-player-who-may-play.entry",
+      "reason": "players.0.plays: it is not true or false"
+    },
+    {
+      "file": "a-player-of-61-characters.entry",
+      "reason": "players.0.name: it has more than 60 characters"
+    },
+    {
+      "file": "a-note-of-161-characters.entry",
+      "reason": "players.0.note: it has more than 160 characters"
+    },
+    {
+      "file": "a-note-of-16-words.entry",
+      "reason": "players.0.note: it has more than 15 words"
+    },
+    {
+      "file": "an-expectation-of-401-characters.entry",
+      "reason": "expects: it has more than 400 characters"
+    },
+    {
+      "file": "an-expectation-of-41-words.entry",
+      "reason": "expects: it has more than 40 words"
+    },
+    {
+      "file": "reasons-of-801-characters.entry",
+      "reason": "reasons: it has more than 800 characters"
+    },
+    {
+      "file": "reasons-of-81-words.entry",
+      "reason": "reasons: it has more than 80 words"
+    },
+    {
+      "file": "reasons-of-81-words-between-other-spaces.entry",
+      "reason": "reasons: it has more than 80 words"
+    },
+    {
+      "file": "half-of-a-pair.entry",
+      "reason": "words: it holds half of a surrogate pair"
+    },
+    {
+      "file": "a-control-character.entry",
+      "reason": "words: it holds the hidden character U+0009"
+    },
+    {
+      "file": "a-later-control-character.entry",
+      "reason": "words: it holds the hidden character U+0085"
+    },
+    {
+      "file": "a-soft-hyphen.entry",
+      "reason": "words: it holds the hidden character U+00AD"
+    },
+    {
+      "file": "a-grapheme-joiner.entry",
+      "reason": "words: it holds the hidden character U+034F"
+    },
+    {
+      "file": "an-arabic-number-sign.entry",
+      "reason": "words: it holds the hidden character U+0600"
+    },
+    {
+      "file": "an-arabic-letter-mark.entry",
+      "reason": "words: it holds the hidden character U+061C"
+    },
+    {
+      "file": "an-arabic-end-of-verse.entry",
+      "reason": "words: it holds the hidden character U+06DD"
+    },
+    {
+      "file": "a-syriac-abbreviation-mark.entry",
+      "reason": "words: it holds the hidden character U+070F"
+    },
+    {
+      "file": "an-arabic-pound-mark.entry",
+      "reason": "words: it holds the hidden character U+0890"
+    },
+    {
+      "file": "a-disputed-end-of-verse.entry",
+      "reason": "words: it holds the hidden character U+08E2"
+    },
+    {
+      "file": "a-hangul-filler-of-a-part.entry",
+      "reason": "words: it holds the hidden character U+115F"
+    },
+    {
+      "file": "a-khmer-inherent-vowel.entry",
+      "reason": "words: it holds the hidden character U+17B4"
+    },
+    {
+      "file": "a-mongolian-selector.entry",
+      "reason": "words: it holds the hidden character U+180B"
+    },
+    {
+      "file": "a-zero-width-joiner.entry",
+      "reason": "words: it holds the hidden character U+200D"
+    },
+    {
+      "file": "a-line-separator.entry",
+      "reason": "words: it holds the hidden character U+2028"
+    },
+    {
+      "file": "a-mark-that-turns-the-direction.entry",
+      "reason": "words: it holds the hidden character U+202E"
+    },
+    {
+      "file": "an-invisible-operator.entry",
+      "reason": "words: it holds the hidden character U+2060"
+    },
+    {
+      "file": "a-hangul-filler.entry",
+      "reason": "words: it holds the hidden character U+3164"
+    },
+    {
+      "file": "a-variation-selector.entry",
+      "reason": "words: it holds the hidden character U+FE0F"
+    },
+    {
+      "file": "a-mark-of-the-byte-order-inside.entry",
+      "reason": "words: it holds the hidden character U+FEFF"
+    },
+    {
+      "file": "a-half-width-filler.entry",
+      "reason": "words: it holds the hidden character U+FFA0"
+    },
+    {
+      "file": "an-annotation-mark.entry",
+      "reason": "words: it holds the hidden character U+FFF9"
+    },
+    {
+      "file": "a-kaithi-number-sign.entry",
+      "reason": "words: it holds the hidden character U+110BD"
+    },
+    {
+      "file": "a-kaithi-number-sign-above.entry",
+      "reason": "words: it holds the hidden character U+110CD"
+    },
+    {
+      "file": "a-hieroglyph-joiner.entry",
+      "reason": "words: it holds the hidden character U+13430"
+    },
+    {
+      "file": "a-shorthand-control.entry",
+      "reason": "words: it holds the hidden character U+1BCA0"
+    },
+    {
+      "file": "a-musical-control.entry",
+      "reason": "words: it holds the hidden character U+1D173"
+    },
+    {
+      "file": "a-tag-letter.entry",
+      "reason": "words: it holds the hidden character U+E0041"
+    },
+    {
+      "file": "a-space-between-two-parts.entry",
+      "reason": "a space or a line end stands outside its texts"
+    },
+    {
+      "file": "a-line-end-after-it.entry",
+      "reason": "a space or a line end stands outside its texts"
+    },
+    {
+      "file": "a-letter-that-is-escaped.entry",
+      "reason": "a character is escaped that needs no escape"
+    },
+    {
+      "file": "a-slash-that-is-escaped.entry",
+      "reason": "a character is escaped that needs no escape"
+    }
+  ]
+}
