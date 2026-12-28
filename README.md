@@ -10,7 +10,7 @@ It is not deployed yet.
 | Call | What it does | When |
 | --- | --- | --- |
 | `open(gameId, format, answer)` | Records an answer that everyone can read at once. Returns its commitment. | Before the start |
-| `seal(gameId, format, commitment)` | Records that an answer exists, and shows only its commitment. | Before the start |
+| `seal(gameId, format, commitment)` | Records a commitment, without showing an answer. It does not say that there is one. | Before the start |
 | `openFor(author, gameId, format, answer, expiry, signature)` | `open` for an author who signed it. | Before the start and the expiry |
 | `sealFor(author, gameId, format, commitment, expiry, signature)` | `seal` for an author who signed it. | Before the start and the expiry |
 | `reveal(author, gameId, format, answer, salt)` | Opens a sealed entry, once. | At the start or any time after |
@@ -18,7 +18,7 @@ It is not deployed yet.
 * `gameId` is a game's id in the Ospex games set, a contract on the same chain. A new entry is taken only while that
   contract says that the game is verified and its start is still ahead. The recorder keeps that start with the entry.
 * `format` is an identifier of your choice, 32 bytes and not zero, that tells a reader how the answer is written.
-* `answer` is text of 1 to 4,096 bytes. The recorder does not read it.
+* `answer` is 1 to 4,096 bytes, text or not. The recorder does not read them.
 * The same entry twice is refused. Any number of different ones is not, on the same game too.
 * **Who pays:** the sender pays the network's fee. With `open` and `seal` that is the author. With the other three it
   can be anyone, and the entry is the author's all the same.
@@ -27,14 +27,17 @@ It is not deployed yet.
 * An open entry that is signed can be read by whoever carries it, before it is recorded. If it must stay hidden, seal it.
 * A sealed entry can be opened by anyone who holds its answer and its salt.
 
-Each call that succeeds sends one event, `Recorded`, with the author, the game, the format, the commitment, the action
-(0 open, 1 seal, 2 reveal), the saved start, the answer and the salt. The answer is kept in that event and nowhere else.
-Take its bytes as the log gives them and hash those, before you read them as text. Every refusal has a name: they are
-in [`src/IOspexRecorder.sol`](src/IOspexRecorder.sol).
+Each of these five calls that succeeds sends one event, `Recorded`, with the author, the game, the format, the
+commitment, the action (0 open, 1 seal, 2 reveal), the saved start, the answer and the salt. The answer is kept in that
+event and nowhere else. Take its bytes as the log gives them and hash those, before you read them as text.
 
-Three reads: `getRecord(author, gameId, format, commitment)` gives an entry's saved start and its state (0 absent,
-1 open, 2 sealed, 3 opened), `commitmentOf(author, gameId, format, answer, salt)` works a commitment out, and `games()`
-gives the games set's address.
+A call that the recorder's own checks refuse has a name, and the names are in
+[`src/IOspexRecorder.sol`](src/IOspexRecorder.sol). These endings have none: a games set's answer that cannot be read as
+its number, a call that carries value, and a call that is no function of the recorder or whose data does not fit it.
+
+Four reads: `getRecord(author, gameId, format, commitment)` gives an entry's saved start and its state (0 absent,
+1 open, 2 sealed, 3 opened), `commitmentOf(author, gameId, format, answer, salt)` works a commitment out, `games()`
+gives the games set's address, and `eip712Domain()` gives the domain that an author signs in.
 
 ## How a commitment is worked out
 
@@ -53,7 +56,7 @@ zeros on the left, which is what `abi.encode` does.
 
 **To seal,** take a new random salt of 32 bytes, work the commitment out on your own machine, and keep the salt and the
 exact answer: without both, the entry can never be opened. Do not send a reveal before the start. It would be refused,
-and its text would be public all the same.
+and the answer and the salt would be public all the same.
 
 ## What an author signs
 
@@ -119,10 +122,10 @@ sent to it, stay there for good.
 
 ## In place of an audit
 
-No audit firm has looked at this contract. This was done instead: a test for each path and each refusal; a test for
-each thing that it must never do, which was seen to fail with that fault put in; a long random run that holds every
-entry against its first state; a run on Polygon's own games set, on a copy of the chain at one block; and reviews by
-three independent reviewers who did not write it, before it was merged.
+No audit firm has looked at this contract. It was written with an AI model. This was done instead: a test for each path
+and each refusal; a test for each thing that it must never do, which was seen to fail with that fault put in; a long
+random run that holds every entry against its first state; a run on Polygon's own games set, on a copy of the chain at
+one block; and three reviews before it was merged, by AI models of three other makers.
 
 ## Build, test, read back
 

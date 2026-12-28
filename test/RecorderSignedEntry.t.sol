@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
-import {Action, IOspexRecorder, State} from "../src/IOspexRecorder.sol";
+import {Action, State} from "../src/IOspexRecorder.sol";
 import {OspexRecorder} from "../src/OspexRecorder.sol";
 import {ANOTHER_CHAIN, VERIFIED} from "./Constants.sol";
 import {NewEntryRules} from "./NewEntryRules.sol";
@@ -57,7 +57,7 @@ contract RecorderSignedEntryTest is NewEntryRules {
         }
     }
 
-    function test_theFormThenTheExpiryThenTheSignatureThenTheKey() public {
+    function test_theExpiryThenTheSignatureThenTheKey() public {
         uint256 expiry = block.timestamp;
         Action[2] memory actions = _newActions();
         for (uint256 i; i < actions.length; ++i) {
@@ -67,10 +67,20 @@ contract RecorderSignedEntryTest is NewEntryRules {
             _refuseCall(SENDER, data, actions[i], _pick(), _expired(expiry));
             data = _signedCall(actions[i], _pick(), commitment, expiry + 1, "");
             _refuseCall(SENDER, data, actions[i], _pick(), _notSigned(AUTHOR));
-            Pick memory formless = _pick();
-            formless.format = 0;
-            data = _signedCall(actions[i], formless, commitment, expiry, "");
-            _refuseCall(SENDER, data, actions[i], formless, abi.encodeWithSelector(IOspexRecorder.ZeroFormat.selector));
+        }
+    }
+
+    function test_theFormIsNamedBeforeTheExpiry() public {
+        Formless[5] memory wrong = _formless();
+        for (uint256 i; i < wrong.length; ++i) {
+            _refuseFormlessSignedBy(AUTHOR, wrong[i], block.timestamp);
+        }
+    }
+
+    function test_theFormIsNamedBeforeTheSignature() public {
+        Formless[5] memory wrong = _formless();
+        for (uint256 i; i < wrong.length; ++i) {
+            _refuseFormlessSignedBy(OTHER_AUTHOR, wrong[i], _expiry());
         }
     }
 
@@ -126,11 +136,11 @@ contract RecorderSignedEntryTest is NewEntryRules {
         bytes memory forOpen = TypedData.sign(s_keys[AUTHOR], _digest(Action.Open, pick, 0, expiry));
         bytes memory forSeal = TypedData.sign(s_keys[AUTHOR], _digest(Action.Seal, pick, answerHash, expiry));
         _refuseSignature(Action.Open, pick, expiry, forSeal);
-        Outcome memory outcome = _send(SENDER, 0, _signedCall(Action.Seal, pick, answerHash, expiry, forOpen));
-        assertFalse(outcome.ok, "an open entry's signature sealed");
-        assertEq(outcome.returned, _notSigned(AUTHOR), "the reason");
-        assertTrue(_send(SENDER, 0, _signedCall(Action.Open, pick, 0, expiry, forOpen)).ok, "the open entry");
-        assertTrue(_send(SENDER, 0, _signedCall(Action.Seal, pick, answerHash, expiry, forSeal)).ok, "the seal");
+        bytes memory seal = _signedCall(Action.Seal, pick, answerHash, expiry, forOpen);
+        _refuseUnder(answerHash, SENDER, seal, pick, _notSigned(AUTHOR));
+        _acceptCall(SENDER, _signedCall(Action.Open, pick, 0, expiry, forOpen), Action.Open, pick, START);
+        seal = _signedCall(Action.Seal, pick, answerHash, expiry, forSeal);
+        _acceptUnder(answerHash, SENDER, seal, Action.Seal, pick, START);
     }
 
     function test_aSignatureIsForOneRecorder() public {
@@ -219,13 +229,18 @@ contract RecorderSignedEntryTest is NewEntryRules {
         }
     }
 
-    /// @dev The chain's own check answers zero for a signature that is none. So these would be good for an author of
-    ///      zero if the check's error were not looked at.
+    /// @dev The chain's own check answers zero for a signature that is none, and the library does for one whose `s`
+    ///      is in the upper half. So these would be good for an author of zero if the check's error were not looked
+    ///      at.
     function test_anAuthorOfZeroIsRefused() public {
         Pick memory pick = _pick();
         pick.author = address(0);
-        bytes[3] memory signatures =
-            [bytes(""), new bytes(SIGNATURE_BYTES), abi.encodePacked(new bytes(SIGNATURE_BYTES - 1), EVEN)];
+        bytes[4] memory signatures = [
+            bytes(""),
+            new bytes(SIGNATURE_BYTES),
+            abi.encodePacked(new bytes(SIGNATURE_BYTES - 1), EVEN),
+            abi.encodePacked(SALT, CURVE_ORDER - 1, EVEN)
+        ];
         Action[2] memory actions = _newActions();
         for (uint256 i; i < actions.length; ++i) {
             for (uint256 j; j < signatures.length; ++j) {
@@ -245,8 +260,11 @@ contract RecorderSignedEntryTest is NewEntryRules {
             _refuseSignature(actions[i], pick, _expiry(), _signature(AUTHOR, actions[i], pick, _expiry()));
             _refuseSignature(actions[i], pick, _expiry(), "");
         }
+        bytes32 commitment = _commitmentFor(Action.Seal, pick);
         author.record(recorder, GAME, FORMAT, ANSWER);
+        author.recordSealed(recorder, GAME, FORMAT, commitment);
         _assertRecord(pick, _commitmentFor(Action.Open, pick), START, State.Open);
+        _assertRecord(pick, commitment, START, State.Sealed);
     }
 
     function test_anAccountWithDelegatedCodeStillSignsWithItsKey() public {
@@ -276,7 +294,7 @@ contract RecorderSignedEntryTest is NewEntryRules {
             (Pick memory changed, bytes32 commitment, uint256 changedExpiry) =
                 _with(field % FIELDS, actions[i], pick, expiry);
             bytes memory data = _signedCall(actions[i], changed, commitment, changedExpiry, signature);
-            _refuseCall(SENDER, data, actions[i], changed, _notSigned(changed.author));
+            _refuseUnder(commitment, SENDER, data, changed, _notSigned(changed.author));
             _acceptCall(SENDER, _signed(actions[i], pick, expiry), actions[i], pick, START);
         }
     }
@@ -324,12 +342,17 @@ contract RecorderSignedEntryTest is NewEntryRules {
     }
 
     /// @dev This signature is not the author's for this entry.
-    function _refuseSignature(Action action, Pick memory pick, uint256 expiry, bytes memory signature)
-        internal
-        returns (Outcome memory)
-    {
+    function _refuseSignature(Action action, Pick memory pick, uint256 expiry, bytes memory signature) internal {
         bytes memory data = _signedCall(action, pick, _commitmentFor(action, pick), expiry, signature);
-        return _refuseCall(SENDER, data, action, pick, _notSigned(pick.author));
+        _refuseCall(SENDER, data, action, pick, _notSigned(pick.author));
+    }
+
+    /// @dev An entry of this form, signed over what it holds, is refused by the name of what is wrong with its form.
+    function _refuseFormlessSignedBy(address signer, Formless memory wrong, uint256 expiry) internal {
+        bytes32 digest = _digest(wrong.action, wrong.pick, wrong.commitment, expiry);
+        bytes memory signature = TypedData.sign(s_keys[signer], digest);
+        bytes memory data = _signedCall(wrong.action, wrong.pick, wrong.commitment, expiry, signature);
+        _refuseUnder(wrong.commitment, SENDER, data, wrong.pick, wrong.reason);
     }
 
     /// @dev The same entry and expiry with one of the signed fields changed, and that one alone: the commitment

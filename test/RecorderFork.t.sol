@@ -3,8 +3,7 @@ pragma solidity 0.8.26;
 
 import {IGames} from "../src/IGames.sol";
 import {Action, GameRead} from "../src/IOspexRecorder.sol";
-import {OspexRecorder} from "../src/OspexRecorder.sol";
-import {POLYGON, VERIFIED} from "./Constants.sol";
+import {POLYGON, UNVERIFIED, VERIFIED} from "./Constants.sol";
 import {RecorderGas} from "./RecorderGas.sol";
 
 /// @dev The recorder on Polygon's own games set, in this machine's memory: the chain as it stood at one block. It
@@ -15,14 +14,14 @@ contract RecorderForkTest is RecorderGas {
 
     /// @dev Monday 2026-12-28 06:36:19 UTC.
     uint256 internal constant FORK_BLOCK = 99_822_831;
+    bytes32 internal constant FORK_BLOCK_HASH = 0x8031f07a2e9e44606ee83a2f6cbbe8229262252490fe2333e3a81da8bddf526a;
 
     /// @dev What the games set says of game 782 at that block: verified, starting on Tuesday 2026-12-29 at
     ///      00:30 UTC.
     uint64 internal constant FORK_START = 1_798_504_200;
 
-    /// @dev A game that is created at that block and has no start written, and the status that says so.
+    /// @dev A game that is created at that block and has no start written.
     uint256 internal constant UNVERIFIED_GAME = 130;
-    uint8 internal constant UNVERIFIED = 1;
 
     /// @dev No game of the games set has this id.
     uint256 internal constant NO_GAME = 0;
@@ -34,7 +33,7 @@ contract RecorderForkTest is RecorderGas {
             return;
         }
         _openTheFork(node);
-        recorder = new OspexRecorder(POLYGON_GAMES);
+        _deploy(POLYGON_GAMES);
         _sealForTheReveals();
     }
 
@@ -83,14 +82,20 @@ contract RecorderForkTest is RecorderGas {
     }
 
     /// @dev Forge's own message for a node that fails carries the node's address, and a trace would print it. So
-    ///      this call is left out of the trace, and its message is not passed on.
+    ///      this call is left out of the trace, and its message is not passed on. No block can read its own hash, so
+    ///      the number goes one up for that and back again.
     function _openTheFork(string memory node) internal {
         vm.pauseTracing();
         bool opened;
+        bytes32 blockHash;
         try vm.createSelectFork(node, FORK_BLOCK) returns (uint256) {
             opened = true;
+            vm.roll(FORK_BLOCK + 1);
+            blockHash = blockhash(FORK_BLOCK);
+            vm.roll(FORK_BLOCK);
         } catch {}
         vm.resumeTracing();
         require(opened, "the node that POLYGON_RPC_URL names did not give the block");
+        require(blockHash == FORK_BLOCK_HASH, "the node that POLYGON_RPC_URL names is not one of Polygon's");
     }
 }

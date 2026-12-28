@@ -3,9 +3,10 @@ pragma solidity 0.8.26;
 
 import {IGames} from "../src/IGames.sol";
 import {IOspexRecorder} from "../src/IOspexRecorder.sol";
+import {UNVERIFIED} from "./Constants.sol";
 
 /// @dev A games set whose every answer a test sets. Like the real one it refuses both reads for a game that it
-///      does not know.
+///      does not know, and the start of an unverified game, which has none written.
 contract StandInGames is IGames {
     struct Game {
         uint8 status;
@@ -34,8 +35,9 @@ contract StandInGames is IGames {
     }
 
     function getGameStart(uint256 gameId) external view returns (uint64) {
-        if (refusesStart || !s_games[gameId].known) revert StandInRefuses(gameId);
-        return s_games[gameId].start;
+        Game memory game = s_games[gameId];
+        if (refusesStart || !game.known || game.status == UNVERIFIED) revert StandInRefuses(gameId);
+        return game.start;
     }
 }
 

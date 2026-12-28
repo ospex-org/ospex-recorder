@@ -9,8 +9,8 @@ enum Action {
 }
 
 /// @notice Where an entry stands. `getRecord` returns these numbers: 0 absent, 1 open, 2 sealed, 3 opened.
-///         Open and opened are different facts: an open entry's answer was public before its game's start, and an
-///         opened one was sealed before the start and made public at the start or after it.
+///         Open and opened are different facts: an open entry came with its answer before its game's start, and an
+///         opened one came with a commitment alone and was revealed at the start or after it.
 enum State {
     Absent,
     Open,
@@ -30,7 +30,8 @@ enum GameRead {
 ///         owner, no fee and no money. The contract checks when an entry came and from whom. It does not read the
 ///         answer.
 interface IOspexRecorder {
-    /// @notice The one event, sent once by each call that succeeds.
+    /// @notice The one event, sent once by each `open`, `seal`, `openFor`, `sealFor` and `reveal` that succeeds. The
+    ///         reads send none.
     /// @param author The address that the entry stands under. Who sent the call is the transaction's to say.
     /// @param gameId The game's id in the games set.
     /// @param format The identifier of the format that the answer is written in. The contract knows no formats.
@@ -99,14 +100,14 @@ interface IOspexRecorder {
 
     /// @notice Records an answer that everyone can read at once, under the sender.
     /// @dev The game must be verified in the games set, and its start must still be ahead.
-    /// @param answer 1 to 4,096 bytes of text.
+    /// @param answer 1 to 4,096 bytes. They need not be text.
     /// @return commitment The entry's commitment: `commitmentOf` with the author and a salt of zero.
     function open(uint256 gameId, bytes32 format, string calldata answer) external returns (bytes32 commitment);
 
-    /// @notice Records that an answer exists, without showing it, under the sender.
-    /// @dev The game must be verified in the games set, and its start must still be ahead. The commitment is
-    ///      `commitmentOf` with the author, the answer and a secret salt. Nothing here can check it: one that was
-    ///      worked out wrongly, or with a salt of zero, is recorded and can never be opened.
+    /// @notice Records a commitment, without showing an answer, under the sender. It does not say that there is one.
+    /// @dev The game must be verified in the games set, and its start must still be ahead. The commitment is meant to
+    ///      be `commitmentOf` with the author, the answer and a secret salt. Nothing here can check that: one that
+    ///      was worked out wrongly, or with a salt of zero, is recorded and can never be opened.
     function seal(uint256 gameId, bytes32 format, bytes32 commitment) external;
 
     /// @notice `open` for an author who signed it. Anyone may send it, and the sender pays the network's fee.
@@ -139,7 +140,8 @@ interface IOspexRecorder {
 
     /// @notice Opens a sealed entry, at its saved start or after it. There is no last day for it, and anyone who
     ///         holds the answer and the salt may send it.
-    /// @dev A call sent before the start is refused, but its text is public from the moment it is sent.
+    /// @dev A call sent before the start is refused, but the answer's bytes and the salt are public from the moment
+    ///      it is sent.
     /// @param author The address that the sealed entry stands under.
     /// @param answer The exact bytes that the commitment was worked out from.
     /// @param salt The exact salt that the commitment was worked out from; never zero.

@@ -10,6 +10,10 @@ contract RecordingContract {
         recorder.open(gameId, format, answer);
     }
 
+    function recordSealed(IOspexRecorder recorder, uint256 gameId, bytes32 format, bytes32 commitment) external {
+        recorder.seal(gameId, format, commitment);
+    }
+
     function isValidSignature(bytes32, bytes calldata) external pure returns (bytes4) {
         return this.isValidSignature.selector;
     }
