@@ -1,13 +1,16 @@
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {IGames} from "./IGames.sol";
 import {Action, GameRead, IOspexRecorder, State} from "./IOspexRecorder.sol";
 
 /// @title The recorder
-/// @dev The only calls out are the two static reads of the games set, so nothing can come back in and there is no
-///      guard against it. The functions below the three calls take the author as an argument, and the three calls
-///      give them the sender.
-contract OspexRecorder is IOspexRecorder {
+/// @dev The only calls out are static: the two reads of the games set, and the chain's own signature check. So
+///      nothing can come back in, and there is no guard against it. The functions `_open` and `_seal` take the
+///      author as an argument. Each way in gives them the sender, or an author whose signature it has checked.
+contract OspexRecorder is IOspexRecorder, EIP712 {
     /// @dev What is stored for an entry, in one word.
     struct Entry {
         uint64 start;
@@ -16,6 +19,12 @@ contract OspexRecorder is IOspexRecorder {
 
     /// @dev The first word of every commitment, so that no other contract's hash can be taken for one.
     bytes32 private constant DOMAIN = keccak256("OspexRecorder.answer.v1");
+
+    bytes32 private constant OPEN_TYPE =
+        keccak256("Open(address author,uint256 gameId,bytes32 format,string answer,uint256 expiry)");
+
+    bytes32 private constant SEAL_TYPE =
+        keccak256("Seal(address author,uint256 gameId,bytes32 format,bytes32 commitment,uint256 expiry)");
 
     uint256 private constant MAX_ANSWER_BYTES = 4096;
 
@@ -30,24 +39,66 @@ contract OspexRecorder is IOspexRecorder {
     mapping(bytes32 entryKey => Entry entry) private s_entries;
 
     /// @param games_ The games set that every new entry is checked against, for good.
-    constructor(address games_) {
+    constructor(address games_) EIP712("OspexRecorder", "1") {
         if (games_.code.length == 0) revert GamesNotContract(games_);
         i_games = IGames(games_);
     }
 
     /// @inheritdoc IOspexRecorder
     function open(uint256 gameId, bytes32 format, string calldata answer) external returns (bytes32 commitment) {
+        _requireOpenForm(format, answer);
         return _open(msg.sender, gameId, format, answer);
     }
 
     /// @inheritdoc IOspexRecorder
     function seal(uint256 gameId, bytes32 format, bytes32 commitment) external {
+        _requireSealForm(format, commitment);
         _seal(msg.sender, gameId, format, commitment);
     }
 
     /// @inheritdoc IOspexRecorder
-    function reveal(uint256 gameId, bytes32 format, string calldata answer, bytes32 salt) external {
-        _reveal(msg.sender, gameId, format, answer, salt);
+    function openFor(
+        address author,
+        uint256 gameId,
+        bytes32 format,
+        string calldata answer,
+        uint256 expiry,
+        bytes calldata signature
+    ) external returns (bytes32 commitment) {
+        _requireOpenForm(format, answer);
+        bytes32 answerHash = keccak256(bytes(answer));
+        bytes32 signed = keccak256(abi.encode(OPEN_TYPE, author, gameId, format, answerHash, expiry));
+        _requireSigned(author, signed, expiry, signature);
+        return _open(author, gameId, format, answer);
+    }
+
+    /// @inheritdoc IOspexRecorder
+    function sealFor(
+        address author,
+        uint256 gameId,
+        bytes32 format,
+        bytes32 commitment,
+        uint256 expiry,
+        bytes calldata signature
+    ) external {
+        _requireSealForm(format, commitment);
+        bytes32 signed = keccak256(abi.encode(SEAL_TYPE, author, gameId, format, commitment, expiry));
+        _requireSigned(author, signed, expiry, signature);
+        _seal(author, gameId, format, commitment);
+    }
+
+    /// @inheritdoc IOspexRecorder
+    function reveal(address author, uint256 gameId, bytes32 format, string calldata answer, bytes32 salt) external {
+        _requireAnswerFits(answer);
+        if (salt == OPEN_SALT) revert ZeroSalt();
+        bytes32 commitment = commitmentOf(author, gameId, format, answer, salt);
+        bytes32 key = _entryKey(author, gameId, format, commitment);
+        Entry storage entry = s_entries[key];
+        if (entry.state != State.Sealed) revert NotSealed(key);
+        uint64 start = entry.start;
+        if (block.timestamp < start) revert TooEarly(start);
+        entry.state = State.Opened;
+        emit Recorded(author, gameId, format, commitment, Action.Reveal, start, answer, salt);
     }
 
     /// @inheritdoc IOspexRecorder
@@ -77,35 +128,20 @@ contract OspexRecorder is IOspexRecorder {
         );
     }
 
+    /// @dev Records an open entry under `author`. The caller has checked the form, and that it is the author's word.
     function _open(address author, uint256 gameId, bytes32 format, string calldata answer)
         private
         returns (bytes32 commitment)
     {
-        if (format == 0) revert ZeroFormat();
-        _requireAnswerFits(answer);
         commitment = commitmentOf(author, gameId, format, answer, OPEN_SALT);
         uint64 start = _admit(author, gameId, format, commitment, State.Open);
         emit Recorded(author, gameId, format, commitment, Action.Open, start, answer, OPEN_SALT);
     }
 
+    /// @dev Records a sealed entry under `author`. The caller has checked the form, and that it is the author's word.
     function _seal(address author, uint256 gameId, bytes32 format, bytes32 commitment) private {
-        if (format == 0) revert ZeroFormat();
-        if (commitment == 0) revert ZeroCommitment();
         uint64 start = _admit(author, gameId, format, commitment, State.Sealed);
         emit Recorded(author, gameId, format, commitment, Action.Seal, start, "", bytes32(0));
-    }
-
-    function _reveal(address author, uint256 gameId, bytes32 format, string calldata answer, bytes32 salt) private {
-        _requireAnswerFits(answer);
-        if (salt == OPEN_SALT) revert ZeroSalt();
-        bytes32 commitment = commitmentOf(author, gameId, format, answer, salt);
-        bytes32 key = _entryKey(author, gameId, format, commitment);
-        Entry storage entry = s_entries[key];
-        if (entry.state != State.Sealed) revert NotSealed(key);
-        uint64 start = entry.start;
-        if (block.timestamp < start) revert TooEarly(start);
-        entry.state = State.Opened;
-        emit Recorded(author, gameId, format, commitment, Action.Reveal, start, answer, salt);
     }
 
     /// @dev Stores a new entry, open or sealed, once its key is free and its game is still ahead.
@@ -132,6 +168,23 @@ contract OspexRecorder is IOspexRecorder {
             revert GameReadFailed(gameId, GameRead.Start);
         }
         if (block.timestamp >= start) revert TooLate(gameId, start);
+    }
+
+    /// @dev Refuses unless `signature` is live and is `author`'s own over `signed`, the hash of the typed fields.
+    function _requireSigned(address author, bytes32 signed, uint256 expiry, bytes calldata signature) private view {
+        if (block.timestamp >= expiry) revert SignatureExpired(expiry);
+        (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecoverCalldata(_hashTypedDataV4(signed), signature);
+        if (err != ECDSA.RecoverError.NoError || signer != author) revert NotSignedByAuthor(author);
+    }
+
+    function _requireOpenForm(bytes32 format, string calldata answer) private pure {
+        if (format == 0) revert ZeroFormat();
+        _requireAnswerFits(answer);
+    }
+
+    function _requireSealForm(bytes32 format, bytes32 commitment) private pure {
+        if (format == 0) revert ZeroFormat();
+        if (commitment == 0) revert ZeroCommitment();
     }
 
     function _requireAnswerFits(string calldata answer) private pure {

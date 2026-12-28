@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
 import {VmSafe} from "forge-std/Vm.sol";
@@ -18,6 +19,9 @@ abstract contract RecorderGas is RecorderBase {
     /// @dev Polygon charges 5,460 for the first read of a stored word, where these tests' machine charges 2,100.
     uint256 internal constant POLYGON_FIRST_READ_EXTRA = 5_460 - 2_100;
 
+    /// @dev Room for the stored words that one call touches; a call that touches more fails its test.
+    uint256 internal constant MOST_WORDS = 64;
+
     uint256 internal constant USUAL_ANSWER_BYTES = 1_000;
 
     /// @dev What the design allowed for a call with an answer of the usual length.
@@ -26,15 +30,37 @@ abstract contract RecorderGas is RecorderBase {
     uint256 internal constant REVEAL_ALLOWANCE = 80_000;
 
     function test_gas_openOfTheUsualLength() public {
-        assertLe(_cost(Action.Open, USUAL_ANSWER_BYTES), OPEN_ALLOWANCE);
+        assertLe(_cost(Action.Open, USUAL_ANSWER_BYTES, false), OPEN_ALLOWANCE);
     }
 
     function test_gas_openOfTheGreatestLength() public {
-        assertGt(_cost(Action.Open, MAX_ANSWER_BYTES), 0);
+        _cost(Action.Open, MAX_ANSWER_BYTES, false);
     }
 
     function test_gas_seal() public {
-        assertLe(_cost(Action.Seal, USUAL_ANSWER_BYTES), SEAL_ALLOWANCE);
+        assertLe(_cost(Action.Seal, USUAL_ANSWER_BYTES, false), SEAL_ALLOWANCE);
+    }
+
+    function test_gas_openForOfTheUsualLength() public {
+        _cost(Action.Open, USUAL_ANSWER_BYTES, true);
+    }
+
+    function test_gas_openForOfTheGreatestLength() public {
+        _cost(Action.Open, MAX_ANSWER_BYTES, true);
+    }
+
+    function test_gas_sealFor() public {
+        _cost(Action.Seal, USUAL_ANSWER_BYTES, true);
+    }
+
+    function test_gas_revealOfTheUsualLength() public {
+        vm.warp(_start());
+        assertLe(_cost(Action.Reveal, USUAL_ANSWER_BYTES, false), REVEAL_ALLOWANCE);
+    }
+
+    function test_gas_revealOfTheGreatestLength() public {
+        vm.warp(_start());
+        _cost(Action.Reveal, MAX_ANSWER_BYTES, false);
     }
 
     /// @dev Records what the reveals measure.
@@ -46,16 +72,6 @@ abstract contract RecorderGas is RecorderBase {
         vm.warp(time);
     }
 
-    function test_gas_revealOfTheUsualLength() public {
-        vm.warp(_start());
-        assertLe(_cost(Action.Reveal, USUAL_ANSWER_BYTES), REVEAL_ALLOWANCE);
-    }
-
-    function test_gas_revealOfTheGreatestLength() public {
-        vm.warp(_start());
-        assertGt(_cost(Action.Reveal, MAX_ANSWER_BYTES), 0);
-    }
-
     function _start() internal view virtual returns (uint64);
 
     function _gasPick(uint256 length) internal view returns (Pick memory pick) {
@@ -63,11 +79,13 @@ abstract contract RecorderGas is RecorderBase {
         pick.format = OTHER_FORMAT;
     }
 
-    function _cost(Action action, uint256 length) internal returns (uint256 cost) {
+    /// @dev Sends the call, which must be taken, and logs what it costs.
+    function _cost(Action action, uint256 length, bool signed) internal returns (uint256 cost) {
         Pick memory pick = _gasPick(length);
         if (action != Action.Reveal) pick.format = FORMAT;
-        bytes memory data = _callData(action, pick);
-        Outcome memory outcome = _send(pick.author, 0, data);
+        bytes memory data =
+            signed ? _signedByAuthor(action, pick, _commitmentFor(action, pick)) : _callData(action, pick);
+        Outcome memory outcome = _send(signed ? SENDER : pick.author, 0, data);
         assertTrue(outcome.ok, "the call was refused");
         (uint256 usual, uint256 floor) = _dataCost(data);
         uint256 firstReads = _firstReads(outcome.accesses);
@@ -90,7 +108,7 @@ abstract contract RecorderGas is RecorderBase {
 
     /// @dev How many different stored words the call touched, in any contract.
     function _firstReads(VmSafe.AccountAccess[] memory accesses) internal pure returns (uint256 count) {
-        bytes32[] memory seen = new bytes32[](64);
+        bytes32[] memory seen = new bytes32[](MOST_WORDS);
         for (uint256 i; i < accesses.length; ++i) {
             for (uint256 j; j < accesses[i].storageAccesses.length; ++j) {
                 VmSafe.StorageAccess memory access = accesses[i].storageAccesses[j];

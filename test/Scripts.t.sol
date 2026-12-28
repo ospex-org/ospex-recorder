@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
 import {Deploy} from "../script/Deploy.s.sol";
 import {ReadBack} from "../script/ReadBack.s.sol";
 import {Action, GameRead, IOspexRecorder, State} from "../src/IOspexRecorder.sol";
+import {VERIFIED} from "./Constants.sol";
 import {RecorderBase} from "./RecorderBase.sol";
 
 /// @dev What the two scripts refuse, and what they let through. The deployment itself is not run here.

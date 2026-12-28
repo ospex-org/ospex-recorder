@@ -1,14 +1,16 @@
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
 import {IGames} from "../src/IGames.sol";
 import {IOspexRecorder} from "../src/IOspexRecorder.sol";
 
-/// @dev A games set whose every answer a test sets. Like the real one it refuses a start that is not written,
-///      unless a test asks for the zero itself.
+/// @dev A games set whose every answer a test sets. Like the real one it refuses both reads for a game that it
+///      does not know.
 contract StandInGames is IGames {
     struct Game {
         uint8 status;
         uint64 start;
+        bool known;
     }
 
     error StandInRefuses(uint256 gameId);
@@ -18,7 +20,7 @@ contract StandInGames is IGames {
     bool public refusesStart;
 
     function set(uint256 gameId, uint8 status, uint64 start) external {
-        s_games[gameId] = Game({status: status, start: start});
+        s_games[gameId] = Game({status: status, start: start, known: true});
     }
 
     function refuse(bool status, bool start) external {
@@ -27,12 +29,12 @@ contract StandInGames is IGames {
     }
 
     function getGameStatus(uint256 gameId) external view returns (uint8) {
-        if (refusesStatus) revert StandInRefuses(gameId);
+        if (refusesStatus || !s_games[gameId].known) revert StandInRefuses(gameId);
         return s_games[gameId].status;
     }
 
     function getGameStart(uint256 gameId) external view returns (uint64) {
-        if (refusesStart) revert StandInRefuses(gameId);
+        if (refusesStart || !s_games[gameId].known) revert StandInRefuses(gameId);
         return s_games[gameId].start;
     }
 }

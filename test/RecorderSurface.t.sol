@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
 import {VmSafe} from "forge-std/Vm.sol";
+import {IERC5267} from "@openzeppelin/contracts/interfaces/IERC5267.sol";
 import {Action, IOspexRecorder, State} from "../src/IOspexRecorder.sol";
 import {OspexRecorder} from "../src/OspexRecorder.sol";
+import {ANOTHER_CHAIN} from "./Constants.sol";
 import {RecorderBase} from "./RecorderBase.sol";
 
 /// @dev What the contract is: how it is made, all that it can be asked, how a commitment is worked out, and what
@@ -20,8 +23,14 @@ contract RecorderSurfaceTest is RecorderBase {
     uint8 internal constant STATICCALL = 0xfa;
     uint8 internal constant SELFDESTRUCT = 0xff;
 
+    /// @dev The two reads of the games set, and the signature check.
+    uint256 internal constant STATIC_CALLS = 3;
+
     /// @dev How many bytes at the end of the code hold the length of the compiler's note before them.
     uint256 internal constant NOTE_LENGTH_BYTES = 2;
+
+    /// @dev The mark of a signing domain that has a name, a version, a chain and a contract, and no salt.
+    bytes1 internal constant DOMAIN_FIELDS = 0x0f;
 
     function test_theGamesSetIsKept() public view {
         assertEq(recorder.games(), address(games));
@@ -46,13 +55,16 @@ contract RecorderSurfaceTest is RecorderBase {
     }
 
     function test_theWholeListOfFunctions() public view {
-        string[6] memory written = [
+        string[9] memory written = [
             "commitmentOf(address,uint256,bytes32,string,bytes32)",
+            "eip712Domain()",
             "games()",
             "getRecord(address,uint256,bytes32,bytes32)",
             "open(uint256,bytes32,string)",
-            "reveal(uint256,bytes32,string,bytes32)",
-            "seal(uint256,bytes32,bytes32)"
+            "openFor(address,uint256,bytes32,string,uint256,bytes)",
+            "reveal(address,uint256,bytes32,string,bytes32)",
+            "seal(uint256,bytes32,bytes32)",
+            "sealFor(address,uint256,bytes32,bytes32,uint256,bytes)"
         ];
         string[] memory built = vm.parseJsonKeys(vm.readFile(ARTIFACT), ".methodIdentifiers");
         assertEq(built.length, written.length, "how many functions");
@@ -61,26 +73,36 @@ contract RecorderSurfaceTest is RecorderBase {
         }
     }
 
+    /// @dev The two texts are the signing domain's, for a name or a version too long to stand in the code. Both of
+    ///      this contract's are short, so nothing is ever stored in them.
+    function test_theWholeListOfWhatIsStored() public view {
+        string[3] memory written = ["_nameFallback", "_versionFallback", "s_entries"];
+        string memory artifact = vm.readFile(ARTIFACT);
+        for (uint256 i; i < written.length; ++i) {
+            string memory item = string.concat(".storageLayout.storage[", vm.toString(i), "]");
+            assertEq(vm.parseJsonString(artifact, string.concat(item, ".label")), written[i]);
+            assertEq(vm.parseJsonUint(artifact, string.concat(item, ".slot")), i);
+        }
+        string memory next = string.concat(".storageLayout.storage[", vm.toString(written.length), "]");
+        assertFalse(vm.keyExistsJson(artifact, next), "something more is stored");
+    }
+
     function test_aCallThatSendsValueIsRefused() public {
-        vm.deal(AUTHOR, 1 ether);
-        _refuseValueThenAccept(Action.Open);
-        _refuseValueThenAccept(Action.Seal);
+        bytes32 commitment = _commitmentFor(Action.Seal, _pick());
+        bytes32 otherCommitment = _commitmentFor(Action.Seal, _pickSaying(OTHER_ANSWER));
+        _refuseValueThenTake(AUTHOR, _newEntry(Action.Open, _pick(), 0));
+        _refuseValueThenTake(AUTHOR, _newEntry(Action.Seal, _pick(), commitment));
+        _refuseValueThenTake(SENDER, _signedByAuthor(Action.Open, _pickSaying(OTHER_ANSWER), 0));
+        _refuseValueThenTake(SENDER, _signedByAuthor(Action.Seal, _pick(), otherCommitment));
         vm.warp(START);
-        _refuseValueThenAccept(Action.Reveal);
+        _refuseValueThenTake(SENDER, _callData(Action.Reveal, _pick()));
     }
 
     function test_aReadThatSendsValueIsRefused() public {
-        vm.deal(AUTHOR, 1 ether);
-        bytes[3] memory reads = [
-            abi.encodeCall(IOspexRecorder.games, ()),
-            abi.encodeCall(IOspexRecorder.getRecord, (AUTHOR, GAME, FORMAT, SALT)),
-            abi.encodeCall(IOspexRecorder.commitmentOf, (AUTHOR, GAME, FORMAT, ANSWER, SALT))
-        ];
-        for (uint256 i; i < reads.length; ++i) {
-            assertFalse(_send(AUTHOR, 1, reads[i]).ok, "a read took value");
-            assertTrue(_send(AUTHOR, 0, reads[i]).ok, "the read was refused");
-        }
-        assertEq(address(recorder).balance, 0, "value was taken");
+        _refuseValueThenTake(AUTHOR, abi.encodeCall(IOspexRecorder.games, ()));
+        _refuseValueThenTake(AUTHOR, abi.encodeCall(IOspexRecorder.getRecord, (AUTHOR, GAME, FORMAT, SALT)));
+        _refuseValueThenTake(AUTHOR, abi.encodeCall(IOspexRecorder.commitmentOf, (AUTHOR, GAME, FORMAT, ANSWER, SALT)));
+        _refuseValueThenTake(AUTHOR, abi.encodeCall(IERC5267.eip712Domain, ()));
     }
 
     function test_aPlainTransferIsRefused() public {
@@ -98,7 +120,7 @@ contract RecorderSurfaceTest is RecorderBase {
     }
 
     function test_aFunctionThatIsNotThereIsRefused() public {
-        string[8] memory missing = [
+        string[10] memory missing = [
             "owner()",
             "transferOwnership(address)",
             "pause()",
@@ -106,6 +128,8 @@ contract RecorderSurfaceTest is RecorderBase {
             "setGames(address)",
             "withdraw()",
             "remove(uint256,bytes32,bytes32)",
+            "cancel(uint256)",
+            "nonces(address)",
             "record(uint8,uint256,bytes32,bytes32,bytes,bytes32)"
         ];
         for (uint256 i; i < missing.length; ++i) {
@@ -116,9 +140,9 @@ contract RecorderSurfaceTest is RecorderBase {
         }
     }
 
-    function test_theCodeCallsOutOnlyByTwoStaticCalls() public view {
+    function test_theCodeCallsOutOnlyByStaticCalls() public view {
         uint256[256] memory count = _countOpcodes(address(recorder).code);
-        assertEq(count[STATICCALL], 2, "static calls");
+        assertEq(count[STATICCALL], STATIC_CALLS, "static calls");
         uint8[6] memory never = [CREATE, CALL, CALLCODE, DELEGATECALL, CREATE2, SELFDESTRUCT];
         for (uint256 i; i < never.length; ++i) {
             assertEq(count[never[i]], 0, vm.toString(bytes1(never[i])));
@@ -130,22 +154,40 @@ contract RecorderSurfaceTest is RecorderBase {
         _assertRecord(_pick(), 0, 0, State.Absent);
     }
 
-    /// @dev A commitment worked out with other tools for a recorder at a chosen address on Polygon.
-    function test_aCommitmentWorkedOutElsewhere() public {
-        address elsewhere = 0x1111111111111111111111111111111111111111;
-        address gamesElsewhere = 0x2222222222222222222222222222222222222222;
-        vm.etch(gamesElsewhere, address(games).code);
-        deployCodeTo("OspexRecorder.sol:OspexRecorder", abi.encode(gamesElsewhere), elsewhere);
-        vm.chainId(137);
-        bytes32 commitment = IOspexRecorder(elsewhere)
-            .commitmentOf(
-                0x3333333333333333333333333333333333333333,
-                GAME,
-                bytes32(uint256(4)),
-                unicode"Toronto −7.5 – “déjà vu”",
-                bytes32(uint256(5))
-            );
-        assertEq(commitment, 0x26c12a6c5e9af28f25277d349a47ff302aff403d29f29450f9f62c1c19a6d754);
+    function test_theSigningDomain() public view {
+        (
+            bytes1 fields,
+            string memory name,
+            string memory version,
+            uint256 chainId,
+            address verifyingContract,
+            bytes32 salt,
+            uint256[] memory extensions
+        ) = recorder.eip712Domain();
+        assertEq(fields, DOMAIN_FIELDS);
+        assertEq(name, "OspexRecorder");
+        assertEq(version, "1");
+        assertEq(chainId, block.chainid);
+        assertEq(verifyingContract, address(recorder));
+        assertEq(salt, 0);
+        assertEq(extensions.length, 0);
+    }
+
+    function test_aCommitmentIsForOneChainOneRecorderAndOneGamesSet() public {
+        Pick memory pick = _pick();
+        bytes32 here = _commitmentHere(pick);
+        uint256 chain = block.chainid;
+        vm.chainId(ANOTHER_CHAIN);
+        assertNotEq(_commitmentHere(pick), here, "another chain");
+        vm.chainId(chain);
+        assertEq(_commitmentHere(pick), here, "the first chain again");
+        address first = address(recorder);
+        recorder = new OspexRecorder(address(games));
+        assertNotEq(_commitmentHere(pick), here, "another recorder");
+        vm.etch(OTHER_AUTHOR, address(games).code);
+        deployCodeTo("OspexRecorder.sol:OspexRecorder", abi.encode(OTHER_AUTHOR), first);
+        recorder = OspexRecorder(first);
+        assertNotEq(_commitmentHere(pick), here, "another games set");
     }
 
     function testFuzz_commitmentOf(Pick memory pick, uint64 chain, address gamesAddress) public {
@@ -153,18 +195,21 @@ contract RecorderSurfaceTest is RecorderBase {
         vm.etch(gamesAddress, address(games).code);
         recorder = new OspexRecorder(gamesAddress);
         vm.chainId(bound(chain, 1, type(uint64).max - 1));
-        assertEq(
-            recorder.commitmentOf(pick.author, pick.gameId, pick.format, pick.answer, pick.salt),
-            _commitment(pick, pick.salt)
-        );
+        assertEq(_commitmentHere(pick), _commitment(pick, pick.salt));
     }
 
-    function _refuseValueThenAccept(Action action) internal {
-        Outcome memory outcome = _send(AUTHOR, 1, _callData(action, _pick()));
+    function _commitmentHere(Pick memory pick) internal view returns (bytes32) {
+        return recorder.commitmentOf(pick.author, pick.gameId, pick.format, pick.answer, pick.salt);
+    }
+
+    /// @dev The same call is refused with one unit of the chain's coin in it, and taken with none.
+    function _refuseValueThenTake(address sender, bytes memory data) internal {
+        vm.deal(sender, 1 ether);
+        Outcome memory outcome = _send(sender, 1, data);
         assertFalse(outcome.ok, "a call took value");
         assertEq(outcome.logs.length, 0, "an event from a refused call");
         assertEq(address(recorder).balance, 0, "value was taken");
-        _accept(action, _pick(), START);
+        assertTrue(_send(sender, 0, data).ok, "the call was refused");
     }
 
     function _create(bytes memory code, uint256 value) internal returns (address created) {

@@ -1,21 +1,18 @@
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
 import {IGames} from "../src/IGames.sol";
 import {Action, GameRead, IOspexRecorder, State} from "../src/IOspexRecorder.sol";
 import {OspexRecorder} from "../src/OspexRecorder.sol";
+import {VERIFIED} from "./Constants.sol";
 import {RecorderBase} from "./RecorderBase.sol";
 import {MeddlingGames} from "./StandInGames.sol";
 
-/// @dev A contract that records for itself when anyone asks it to.
-contract RecordingContract {
-    function record(IOspexRecorder recorder, uint256 gameId, bytes32 format, string calldata answer) external {
-        recorder.open(gameId, format, answer);
-    }
-}
-
-/// @dev What an open entry and a sealed one share: when a new entry is let in, and when it is not.
-contract RecorderNewEntryTest is RecorderBase {
+/// @dev When a new entry is let in, and when it is not. The rules are the same for an open entry and a sealed one,
+///      and for one that its author sends and one that its author signs, so each way in runs all of these tests.
+abstract contract NewEntryRules is RecorderBase {
     uint8 internal constant LAST_STATUS = 6;
+    uint256 internal constant UNKNOWN_GAME = 784;
     string internal constant THREE_BYTE_CHARACTER = unicode"€";
     bytes internal constant COMBINING_ACUTE_ACCENT = hex"cc81";
 
@@ -27,27 +24,18 @@ contract RecorderNewEntryTest is RecorderBase {
         _accept(Action.Seal, _pick(), START);
     }
 
-    function test_anEntryIsUnderItsSenderAndNoOneElse() public {
+    function test_anEntryIsUnderItsAuthorAndNoOneElse() public {
+        address[3] memory others = [ORIGIN, SENDER, OTHER_AUTHOR];
         Action[2] memory actions = _newActions();
         for (uint256 i; i < actions.length; ++i) {
             Pick memory pick = _pick();
             _accept(actions[i], pick, START);
             bytes32 commitment = _commitmentFor(actions[i], pick);
-            pick.author = ORIGIN;
-            _assertRecord(pick, commitment, 0, State.Absent);
-            pick.author = OTHER_AUTHOR;
-            _assertRecord(pick, commitment, 0, State.Absent);
+            for (uint256 j; j < others.length; ++j) {
+                pick.author = others[j];
+                _assertRecord(pick, commitment, 0, State.Absent);
+            }
         }
-    }
-
-    function test_aContractRecordsUnderItsOwnAddress() public {
-        RecordingContract caller = new RecordingContract();
-        vm.prank(AUTHOR, AUTHOR);
-        caller.record(recorder, GAME, FORMAT, ANSWER);
-        Pick memory pick = _pick();
-        _assertRecord(pick, _commitmentFor(Action.Open, pick), 0, State.Absent);
-        pick.author = address(caller);
-        _assertRecord(pick, _commitmentFor(Action.Open, pick), START, State.Open);
     }
 
     function test_theClock_aNewEntryEndsAtTheStart() public {
@@ -73,6 +61,19 @@ contract RecorderNewEntryTest is RecorderBase {
             _refuseAtStatus(actions[i], type(uint8).max);
             games.set(GAME, VERIFIED, START);
             _accept(actions[i], _pick(), START);
+        }
+    }
+
+    function test_aGameThatTheGamesSetDoesNotKnowIsRefused() public {
+        Pick memory pick = _pick();
+        pick.gameId = UNKNOWN_GAME;
+        Action[2] memory actions = _newActions();
+        for (uint256 i; i < actions.length; ++i) {
+            _refuse(actions[i], pick, _readFailed(UNKNOWN_GAME, GameRead.Status));
+        }
+        games.set(UNKNOWN_GAME, VERIFIED, START);
+        for (uint256 i; i < actions.length; ++i) {
+            _accept(actions[i], pick, START);
         }
     }
 
@@ -133,16 +134,17 @@ contract RecorderNewEntryTest is RecorderBase {
         assertEq(meddling.written(), 0, "a read that wrote");
     }
 
-    function test_aFormatOfZeroIsRefused() public {
+    function test_anyFormatButZeroIsTaken() public {
+        bytes32[2] memory formats = [bytes32(uint256(1)), bytes32(type(uint256).max)];
         Pick memory pick = _pick();
-        pick.format = 0;
         Action[2] memory actions = _newActions();
         for (uint256 i; i < actions.length; ++i) {
+            pick.format = 0;
             _refuse(actions[i], pick, abi.encodeWithSelector(IOspexRecorder.ZeroFormat.selector));
-        }
-        pick.format = bytes32(uint256(1));
-        for (uint256 i; i < actions.length; ++i) {
-            _accept(actions[i], pick, START);
+            for (uint256 j; j < formats.length; ++j) {
+                pick.format = formats[j];
+                _accept(actions[i], pick, START);
+            }
         }
     }
 
@@ -182,12 +184,12 @@ contract RecorderNewEntryTest is RecorderBase {
     }
 
     function test_seal_aCommitmentOfZeroIsRefused() public {
-        Outcome memory outcome = _sealRaw(AUTHOR, bytes32(0));
+        Outcome memory outcome = _seal(_pick(), bytes32(0));
         assertFalse(outcome.ok, "a zero commitment was sealed");
         assertEq(outcome.returned, abi.encodeWithSelector(IOspexRecorder.ZeroCommitment.selector), "the reason");
         assertEq(outcome.logs.length, 0, "an event from a refused call");
         _assertRecord(_pick(), bytes32(0), 0, State.Absent);
-        assertTrue(_sealRaw(AUTHOR, bytes32(uint256(1))).ok, "the smallest commitment was refused");
+        assertTrue(_seal(_pick(), bytes32(uint256(1))).ok, "the smallest commitment was refused");
         _assertRecord(_pick(), bytes32(uint256(1)), START, State.Sealed);
     }
 
@@ -226,11 +228,13 @@ contract RecorderNewEntryTest is RecorderBase {
         _assertRecord(_pick(), _commitmentFor(Action.Open, _pick()), START, State.Open);
     }
 
-    function test_aSealWithTheOpenSaltHoldsItsKey() public {
+    function test_aSealOfAnOpenCommitmentHoldsItsKeyAndNeverOpens() public {
         Pick memory sameKey = _pick();
         sameKey.salt = 0;
         _accept(Action.Seal, sameKey, START);
         _refuse(Action.Open, _pick(), _alreadyRecorded(_key(Action.Open, _pick())));
+        vm.warp(START);
+        _refuse(Action.Reveal, sameKey, abi.encodeWithSelector(IOspexRecorder.ZeroSalt.selector));
         _assertRecord(_pick(), _commitmentFor(Action.Open, _pick()), START, State.Sealed);
     }
 
@@ -254,15 +258,15 @@ contract RecorderNewEntryTest is RecorderBase {
     function test_theSameCommitmentIsAnotherEntryUnderAnyOtherField() public {
         bytes32 commitment = _commitmentFor(Action.Seal, _pick());
         Pick memory pick = _pick();
-        assertTrue(_sealAs(pick, commitment).ok, "the first");
+        assertTrue(_seal(pick, commitment).ok, "the first");
         pick.author = OTHER_AUTHOR;
-        assertTrue(_sealAs(pick, commitment).ok, "another author");
+        assertTrue(_seal(pick, commitment).ok, "another author");
         pick = _pick();
         pick.gameId = OTHER_GAME;
-        assertTrue(_sealAs(pick, commitment).ok, "another game");
+        assertTrue(_seal(pick, commitment).ok, "another game");
         pick = _pick();
         pick.format = OTHER_FORMAT;
-        assertTrue(_sealAs(pick, commitment).ok, "another format");
+        assertTrue(_seal(pick, commitment).ok, "another format");
     }
 
     function testFuzz_aNewEntry(Pick memory pick, uint64 start, uint64 time) public {
@@ -310,14 +314,9 @@ contract RecorderNewEntryTest is RecorderBase {
         }
     }
 
-    function _sealRaw(address author, bytes32 commitment) internal returns (Outcome memory) {
-        Pick memory pick = _pick();
-        pick.author = author;
-        return _sealAs(pick, commitment);
-    }
-
-    function _sealAs(Pick memory pick, bytes32 commitment) internal returns (Outcome memory) {
-        return _send(pick.author, 0, abi.encodeCall(IOspexRecorder.seal, (pick.gameId, pick.format, commitment)));
+    /// @dev Seals `commitment` under the pick's author, game and format, whatever the pick's answer is.
+    function _seal(Pick memory pick, bytes32 commitment) internal returns (Outcome memory) {
+        return _send(_newEntrySender(pick), 0, _newEntry(Action.Seal, pick, commitment));
     }
 
     function _tooLarge(uint256 length) internal pure returns (bytes memory) {

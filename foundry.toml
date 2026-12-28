@@ -13,8 +13,9 @@ optimizer_runs = 200
 isolate = false
 # Remappings come from the line below alone, so the same sources build to the same metadata hash in every checkout.
 auto_detect_remappings = false
-remappings = ["forge-std/=lib/forge-std/src/"]
-# One test reads the contract's own build artifact, to compare its whole surface with a written list.
+remappings = ["@openzeppelin/=lib/openzeppelin-contracts/", "forge-std/=lib/forge-std/src/"]
+# Two tests read the contract's build artifact, to hold its functions and its storage against a written list.
+extra_output = ["storageLayout"]
 fs_permissions = [{ access = "read", path = "out" }]
 
 [fuzz]

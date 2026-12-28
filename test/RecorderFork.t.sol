@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
 import {IGames} from "../src/IGames.sol";
 import {Action, GameRead} from "../src/IOspexRecorder.sol";
 import {OspexRecorder} from "../src/OspexRecorder.sol";
+import {POLYGON, VERIFIED} from "./Constants.sol";
 import {RecorderGas} from "./RecorderGas.sol";
 
 /// @dev The recorder on Polygon's own games set, in this machine's memory: the chain as it stood at one block. It
@@ -10,7 +12,6 @@ import {RecorderGas} from "./RecorderGas.sol";
 ///      not set. The gas tests run here too, on the games set's real reads.
 contract RecorderForkTest is RecorderGas {
     address internal constant POLYGON_GAMES = 0x1b424d0dDB5C4aa4551845898093ae8D58052fD3;
-    uint256 internal constant POLYGON = 137;
 
     /// @dev Monday 2026-12-28 06:36:19 UTC.
     uint256 internal constant FORK_BLOCK = 99_822_831;
@@ -56,6 +57,17 @@ contract RecorderForkTest is RecorderGas {
         vm.warp(FORK_START);
         _refuse(Action.Seal, _pickSaying(OTHER_ANSWER), _tooLate(GAME, FORK_START));
         _accept(Action.Reveal, _pick(), FORK_START);
+    }
+
+    function test_fork_aSignedEntryIsTakenFromAnotherAccount() public {
+        Pick memory pick = _pick();
+        bytes memory open = _signedByAuthor(Action.Open, pick, 0);
+        _acceptCall(SENDER, open, Action.Open, pick, FORK_START);
+        _refuseCall(SENDER, open, Action.Open, pick, _alreadyRecorded(_key(Action.Open, pick)));
+        bytes memory seal = _signedByAuthor(Action.Seal, pick, _commitmentFor(Action.Seal, pick));
+        _acceptCall(SENDER, seal, Action.Seal, pick, FORK_START);
+        vm.warp(FORK_START);
+        _accept(Action.Reveal, pick, FORK_START);
     }
 
     function test_fork_aGameWithNoStartAndAnIdThatIsNoGame() public {

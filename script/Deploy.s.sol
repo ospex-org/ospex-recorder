@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
+import {console2} from "forge-std/console2.sol";
 import {OspexRecorder} from "../src/OspexRecorder.sol";
 import {Rehearsal} from "./Rehearsal.sol";
 
@@ -19,5 +21,8 @@ contract Deploy is Rehearsal {
     ///         address holds a contract that answers both reads for that game, verified and still ahead.
     function check(address games, uint256 liveGameId) public {
         _rehearse(games, liveGameId);
+        console2.log("The games address:", games);
+        console2.log("It answers both reads for a live game:", liveGameId);
+        console2.log("That does not show that it is the Ospex games set. Hold the address against its source first.");
     }
 }

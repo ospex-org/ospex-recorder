@@ -1,30 +1,42 @@
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
 import {Action, IOspexRecorder, State} from "../src/IOspexRecorder.sol";
+import {ANOTHER_CHAIN, VERIFIED} from "./Constants.sol";
 import {RecorderBase} from "./RecorderBase.sol";
 
+/// @dev The reveals here are sent by an account that is no author, but where a test says otherwise.
 contract RecorderRevealTest is RecorderBase {
     uint8 internal constant VOIDED = 5;
-    uint64 internal constant ANOTHER_CHAIN = 80_002;
 
-    function test_aSealedEntryIsOpenedByItsAuthor() public {
-        _accept(Action.Seal, _pick(), START);
+    function test_anyoneWhoHoldsTheAnswerAndTheSaltOpensASealedEntry() public {
+        address[3] memory senders = [AUTHOR, SENDER, OTHER_AUTHOR];
+        string[3] memory answers = [ANSWER, OTHER_ANSWER, "a third answer"];
+        for (uint256 i; i < senders.length; ++i) {
+            _accept(Action.Seal, _pickSaying(answers[i]), START);
+        }
         vm.warp(START);
-        _accept(Action.Reveal, _pick(), START);
+        for (uint256 i; i < senders.length; ++i) {
+            Pick memory pick = _pickSaying(answers[i]);
+            _acceptCall(senders[i], _callData(Action.Reveal, pick), Action.Reveal, pick, START);
+        }
     }
 
     function test_theClock_aRevealBeginsAtTheStart() public {
         _accept(Action.Seal, _pick(), START);
         _accept(Action.Seal, _pickSaying(OTHER_ANSWER), START);
-        _accept(Action.Seal, _pickSaying("a third answer"), START);
         vm.warp(START - 1);
         _refuse(Action.Reveal, _pick(), _tooEarly(START));
         vm.warp(START);
         _accept(Action.Reveal, _pick(), START);
         vm.warp(START + 1);
         _accept(Action.Reveal, _pickSaying(OTHER_ANSWER), START);
+    }
+
+    function test_aRevealYearsAfterTheStartIsTaken() public {
+        _accept(Action.Seal, _pick(), START);
         vm.warp(START + 3650 days);
-        _accept(Action.Reveal, _pickSaying("a third answer"), START);
+        _accept(Action.Reveal, _pick(), START);
     }
 
     function test_anyFieldThatDiffersFindsNothingSealed() public {
@@ -42,21 +54,35 @@ contract RecorderRevealTest is RecorderBase {
         pick = _pick();
         pick.gameId = OTHER_GAME;
         _refuseAsNotSealed(pick);
-        pick = _pick();
-        pick.author = OTHER_AUTHOR;
-        _refuseAsNotSealed(pick);
-        pick.author = ORIGIN;
-        _refuseAsNotSealed(pick);
+        address[4] memory others = [OTHER_AUTHOR, SENDER, ORIGIN, address(0)];
+        for (uint256 i; i < others.length; ++i) {
+            pick = _pick();
+            pick.author = others[i];
+            _refuseAsNotSealed(pick);
+        }
+        _accept(Action.Reveal, _pick(), START);
+    }
+
+    function test_ofTwoSealedEntriesOnlyItsOwnIsOpened() public {
+        Pick memory second = _pickSaying(OTHER_ANSWER);
+        second.salt = OTHER_SALT;
+        _accept(Action.Seal, _pick(), START);
+        _accept(Action.Seal, second, START);
+        vm.warp(START);
+        _accept(Action.Reveal, second, START);
+        _assertRecord(_pick(), _commitmentFor(Action.Seal, _pick()), START, State.Sealed);
+        second.salt = SALT;
+        _refuseAsNotSealed(second);
         _accept(Action.Reveal, _pick(), START);
     }
 
     function test_aRevealOnAnotherChainFindsNothingSealed() public {
         _accept(Action.Seal, _pick(), START);
         vm.warp(START);
-        uint256 snapshot = vm.snapshotState();
+        uint256 chain = block.chainid;
         vm.chainId(ANOTHER_CHAIN);
         _refuseAsNotSealed(_pick());
-        assertTrue(vm.revertToState(snapshot), "the first chain again");
+        vm.chainId(chain);
         _accept(Action.Reveal, _pick(), START);
     }
 
@@ -94,12 +120,12 @@ contract RecorderRevealTest is RecorderBase {
         Pick memory pick = _pick();
         pick.salt = 0;
         _accept(Action.Seal, pick, START);
-        vm.warp(START);
-        _refuse(Action.Reveal, pick, abi.encodeWithSelector(IOspexRecorder.ZeroSalt.selector));
         pick.salt = bytes32(uint256(1));
-        vm.warp(START - 1);
         _accept(Action.Seal, pick, START);
         vm.warp(START);
+        pick.salt = 0;
+        _refuse(Action.Reveal, pick, abi.encodeWithSelector(IOspexRecorder.ZeroSalt.selector));
+        pick.salt = bytes32(uint256(1));
         _accept(Action.Reveal, pick, START);
     }
 
@@ -119,11 +145,15 @@ contract RecorderRevealTest is RecorderBase {
         );
     }
 
-    function test_aRevealAsksTheGamesSetNothing() public {
+    /// @dev That it passes while the games set refuses does not show it: a read that is made and ignored would pass
+    ///      too. Every reveal that `_accept` takes is held to no call out at all.
+    function test_aRevealCallsNobody() public {
         _accept(Action.Seal, _pick(), START);
         games.refuse(true, true);
         vm.warp(START);
-        _accept(Action.Reveal, _pick(), START);
+        Outcome memory outcome = _send(SENDER, 0, _callData(Action.Reveal, _pick()));
+        assertTrue(outcome.ok, "the call was refused");
+        assertEq(_callsOut(outcome.accesses).length, 0, "the calls out");
     }
 
     function test_theSavedStartHoldsWhateverTheGamesSetSaysLater() public {
