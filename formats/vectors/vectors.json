@@ -34,6 +34,13 @@
       "keccak256": "0x0b8b5d21764a1aca43523e668bf201c80d4470ea3b06cec3d2220bec0506bba2"
     },
     {
+      "file": "model-in-another-league.entry",
+      "format": "ospex.model-pick.v1",
+      "bytes": 1226,
+      "sha256": "a921c1751c01787aaefc3237141219856cb25b5b2259ebc854b86ebbeae1d361",
+      "keccak256": "0xaed0f5a4a0e8041f6bbecea8029f8a1b7f24b67351b8dc6037f9a5692d493a19"
+    },
+    {
       "file": "model-largest-in-plain-letters.entry",
       "format": "ospex.model-pick.v1",
       "bytes": 3793,
@@ -67,6 +74,13 @@
       "bytes": 372,
       "sha256": "f48d0d5b6b73f540814741708ff9c1fe0df23bc7fb2a20b31fa634e0fbf90c52",
       "keccak256": "0x196f9a85ee9e45f79c8ddf1c05b7c6e17dd35d68d3a19528d070b4b9f29060ef"
+    },
+    {
+      "file": "rule-in-another-league.entry",
+      "format": "ospex.rule-pick.v1",
+      "bytes": 398,
+      "sha256": "5d456a0d6bd058ac8ef526727ec7035a94922fd17d5963bd4da048852159e5fe",
+      "keccak256": "0x2eb31a742b644345cbfae5ad19bfed9c2523d0e24746d05cc812d50b45c2d84c"
     },
     {
       "file": "person-with-words.entry",
@@ -144,8 +158,16 @@
       "reason": "format: it is not one of ospex.model-pick.v1, ospex.rule-pick.v1, ospex.person-pick.v1"
     },
     {
-      "file": "a-league-that-is-not-known.entry",
-      "reason": "game.league: it is not one of nba, nhl"
+      "file": "a-league-in-capitals.entry",
+      "reason": "game.league: it is not 1 to 16 lower-case letters and digits"
+    },
+    {
+      "file": "a-league-of-17-characters.entry",
+      "reason": "game.league: it is not 1 to 16 lower-case letters and digits"
+    },
+    {
+      "file": "a-league-with-no-name.entry",
+      "reason": "game.league: it is not 1 to 16 lower-case letters and digits"
     },
     {
       "file": "a-market-that-is-not-known.entry",
@@ -153,7 +175,7 @@
     },
     {
       "file": "a-game-that-is-no-object.entry",
-      "reason": "game.league: it is not one of nba, nhl"
+      "reason": "game.league: it is not 1 to 16 lower-case letters and digits"
     },
     {
       "file": "a-read-that-is-no-object.entry",
@@ -393,6 +415,10 @@
     },
     {
       "file": "goalies-in-basketball.entry",
+      "reason": "goalies: this entry has no such field"
+    },
+    {
+      "file": "goalies-in-another-league.entry",
       "reason": "goalies: this entry has no such field"
     },
     {

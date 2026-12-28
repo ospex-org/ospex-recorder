@@ -1,7 +1,7 @@
 # How an entry's answer is written
 
-The recorder takes an answer as text and does not read it. This page says how three kinds of pick are written, so that
-anyone can write one, and anyone can read one from its bytes alone.
+The recorder takes an answer of 1 to 4,096 bytes and reads nothing in it. This page says how three kinds of pick are
+written, so that anyone can write one, and anyone can read one from its bytes alone.
 
 | Format | Its id: the Keccak-256 of its name | Who picks |
 | --- | --- | --- |
@@ -9,10 +9,12 @@ anyone can write one, and anyone can read one from its bytes alone.
 | `ospex.rule-pick.v1` | `0xc1541976500603c1638f0098dabe0ebb8cccfe159dda2e71a2da9ece64e2ca8c` | A fixed rule |
 | `ospex.person-pick.v1` | `0x6aac2478405a25d7f23b01c1ea9854723c79af4ed1b1c48da76c6c86fefdd214` | A person |
 
-The id is what goes into the recorder as `format`. An answer is one pick: one side, in one market, of one game.
+The id is the Keccak-256 of the name's own bytes: the name in UTF-8, with no quotation marks and no line end. It is what
+goes into the recorder as `format`. An answer is one pick: one side, in one market, of one game.
 
 Under these three names the fields, their bounds, their meaning and the way they are written never change. Only this
-page's words can be put right. Anything else is a new name.
+page's words can be put right. Anything else is a new name, and `check.py` keeps the check of each name for good, so an
+old entry stays readable.
 
 [`check.py`](check.py) holds every rule on this page. `python formats/check.py FILE` says which format a file fits, or
 the first reason why it fits none. [`vectors/`](vectors) has answers that fit and answers that do not.
@@ -26,7 +28,7 @@ Every field is there, unless this page says that it is not. No other field is.
 | `author` | Text | `0x` and 40 hex digits in lower case | The address that the entry stands under |
 | `format` | Text | One of the three names | The format of this answer |
 | `game.id` | Whole number | 1 to 9007199254740991 | The game's id in the games set |
-| `game.league` | Text | `nba` or `nhl` | Its league |
+| `game.league` | Text | 1 to 16 lower-case letters and digits, such as `nba` | Its league |
 | `game.away`, `game.home` | Text | 1 to 64 characters of printable ASCII, not only spaces | Its two teams |
 | `market` | Text | `spread`, `moneyline` or `total` | What the pick is on |
 | `side` | Text | `away` or `home`; for a total `over` or `under` | The side that is picked |
@@ -37,13 +39,17 @@ Every field is there, unless this page says that it is not. No other field is.
 | `read.taken` | Whole number | 1000000000 to 9999999999 | When the source of the line and the prices last took them |
 | `units` | Whole number | 1 to 5; always 1 for a model and for a rule | The size of the pick |
 
+* **`author` is the address that the recorder keeps the entry under:** the signer of an `openFor` or a `sealFor`, the
+  caller of an `open` or a `seal`, and at a `reveal` the author of the seal.
+* A game whose id is above the bound has no entry in these formats. An id is never rounded.
+* The bounds of a league and of a team's name are those that the games set itself holds them to.
 * **`line` names both sides on a spread:** `{"away":4,"home":-4}` gives the away team four points. The two mirror each
   other: one is the other with its sign turned, or both are 0. On a total it is one number above 0. A moneyline has no
   such field.
 * **`price` names both sides:** `{"away":-110,"home":-110}`, or `{"over":103,"under":-121}` for a total.
 * The line and the price of the pick are those that stand under its `side`.
-* Every time is in whole seconds since 1970, UTC. No rule refuses a `read.taken` that is old, or one that is later than
-  `read.time`. Look at the two.
+* Every time is in whole seconds since 1970, UTC. One with parts of a second is rounded down. No rule refuses a
+  `read.taken` that is old, or one that is later than `read.time`. Look at the two.
 
 ## What a model adds
 
@@ -61,11 +67,14 @@ Every field is there, unless this page says that it is not. No other field is.
 | `wouldPass` | `true` or `false` | | Whether it would have passed, had it been allowed to |
 | `reasons` | Text | 1 to 80 words, at most 800 characters | Why |
 | `players` | List | 0 to 6 players | Those whose status it named as mattering most |
-| `goalies.away`, `goalies.home` | Text or `null` | A name | Whom it expects in goal, `null` when it did not say. The field `goalies` is there in `nhl` only |
+| `goalies.away`, `goalies.home` | Text or `null` | A name | Whom it expects in goal, `null` when it did not say. The field `goalies` is there exactly when the league is `nhl` |
 
 Each player has four fields: `team` (`away` or `home`), `name` (a name), `plays` (`true` or `false`: whether it expects
 the player to play) and `note` (a text of 1 to 15 words, at most 160 characters). A name is a text of at most 60
 characters that is not only spaces.
+
+For `beatsClose`, a number at the start that is the same in line and in price is not worse. How a benchmark holds a pick
+against the close is that benchmark's rule, stated by it before the games.
 
 ```
 {"asked":{"prompt":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","record":"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"},"author":"0xf02b60da7631b1ed43d7d98220265e1212fb3321","beatsClose":0.5,"closeLine":218,"consensus":1,"driver":"none","expects":"No material movement.","format":"ospex.model-pick.v1","game":{"away":"Harbor City Gulls","home":"Northfield Miners","id":782,"league":"nba"},"line":218,"market":"total","news":1,"players":[],"price":{"over":-108,"under":-112},"read":{"block":99822831,"taken":1798439740,"time":1798439779},"reasons":"The number is \"priced right\". I would have passed: nothing here \\ there moves it.","side":"over","softness":1,"trend":1,"units":1,"valuation":1,"wins":0.5,"wouldPass":true}
@@ -157,8 +166,8 @@ reveal; until then there is nothing to read. Then, in this order, and stop at th
 | 4 | The fields: each one that belongs there, no other, each within its bounds | Not of this format |
 | 5 | Write the answer out again from what you read: the same bytes | Not of this format |
 | 6 | The answer's `format` is the name whose id the event has | Not of this format |
-| 7 | The answer's `author` is the event's author | Does not fit its author |
-| 8 | The answer's `game` is the event's game, with the league and the two teams that the games set has for it | Does not fit its game |
+| 7 | The answer's `author` is the event's author, compared as addresses: upper and lower case are alike | Does not fit its author |
+| 8 | The answer's `game.id` is the event's game, as a whole number that is never rounded, and its league and teams are those that the games set has for it | Does not fit its game |
 
 `check.py` does 2 to 5. The other three need the event and the chain.
 
@@ -178,6 +187,9 @@ reveal; until then there is nothing to read. Then, in this order, and stop at th
   has the times, so that you can hold them against another history of the market.
 * **Who or what made the pick.** An answer in the model's format shows that its author says that a model was asked. The
   two hashes in `asked` tie it to a prompt and to a record of the ask, once you have those files.
+* **That a pick is its author's own work.** The same bytes under another key fail at 7. The same pick, written out again
+  by another author, passes.
+* **That a file behind a hash can still be had,** or may be published. A hash shows neither.
 * **That a text is true,** or free of letters that only look like others.
 
 What the recorder itself proves, and does not, is on

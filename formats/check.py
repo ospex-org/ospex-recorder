@@ -50,7 +50,6 @@ WORDS_LENGTH = 800
 TEAMS = ('away', 'home')
 SIDES = {'moneyline': TEAMS, 'spread': TEAMS, 'total': ('over', 'under')}
 HOCKEY = 'nhl'
-LEAGUES = ('nba', HOCKEY)
 RATINGS = ('valuation', 'trend', 'consensus', 'news', 'softness')
 NO_DRIVER = 'none'
 
@@ -97,6 +96,7 @@ MINUS_ZERO = '-0'
 
 ADDRESS = re.compile(r'0x[0-9a-f]{40}')
 SHA256 = re.compile(r'[0-9a-f]{64}')
+LEAGUE = re.compile(r'[a-z0-9]{1,16}')
 PRINTABLE = re.compile(r'[ -~]*')
 RULE_NAME = re.compile(r'[a-z0-9]+(-[a-z0-9]+)*')
 JSON_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"')
@@ -167,7 +167,7 @@ def fits_form(entry):
     one_of(SIDES)('market', entry.get('market'))
     game = entry.get('game')
     league = game.get('league') if isinstance(game, dict) else None
-    one_of(LEAGUES)('game.league', league)
+    league_name('game.league', league)
     form = shared_form(entry['market'])
     if entry['format'] == MODEL:
         form.update(model_form(entry['market'], league))
@@ -187,7 +187,7 @@ def shared_form(market):
     return {
         'author': matches(ADDRESS, '0x and 40 hex digits in lower case'),
         'format': one_of(FORMATS),
-        'game': has_fields({'away': team_name, 'home': team_name, 'id': count, 'league': one_of(LEAGUES)}),
+        'game': has_fields({'away': team_name, 'home': team_name, 'id': count, 'league': league_name}),
         'market': one_of(SIDES),
         'price': has_fields({side: price for side in SIDES[market]}),
         'read': has_fields({'block': count, 'taken': seconds, 'time': seconds}),
@@ -249,6 +249,7 @@ def matches(form, words):
 
 
 sha256 = matches(SHA256, '64 hex digits in lower case')
+league_name = matches(LEAGUE, '1 to 16 lower-case letters and digits')
 
 
 def rule_name(place, value):
