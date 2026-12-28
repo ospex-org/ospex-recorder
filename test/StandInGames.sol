@@ -1,0 +1,80 @@
+pragma solidity 0.8.26;
+
+import {IGames} from "../src/IGames.sol";
+import {IOspexRecorder} from "../src/IOspexRecorder.sol";
+
+/// @dev A games set whose every answer a test sets. Like the real one it refuses a start that is not written,
+///      unless a test asks for the zero itself.
+contract StandInGames is IGames {
+    struct Game {
+        uint8 status;
+        uint64 start;
+    }
+
+    error StandInRefuses(uint256 gameId);
+
+    mapping(uint256 gameId => Game game) private s_games;
+    bool public refusesStatus;
+    bool public refusesStart;
+
+    function set(uint256 gameId, uint8 status, uint64 start) external {
+        s_games[gameId] = Game({status: status, start: start});
+    }
+
+    function refuse(bool status, bool start) external {
+        refusesStatus = status;
+        refusesStart = start;
+    }
+
+    function getGameStatus(uint256 gameId) external view returns (uint8) {
+        if (refusesStatus) revert StandInRefuses(gameId);
+        return s_games[gameId].status;
+    }
+
+    function getGameStart(uint256 gameId) external view returns (uint64) {
+        if (refusesStart) revert StandInRefuses(gameId);
+        return s_games[gameId].start;
+    }
+}
+
+/// @dev A games set that uses the recorder's own read to do something: in the read that a test picks it writes to
+///      its storage, or it calls the recorder back. Its other read answers as an honest one does.
+contract MeddlingGames {
+    enum Trick {
+        None,
+        Writes,
+        CallsBack
+    }
+
+    uint8 private immutable i_status;
+    uint64 private immutable i_start;
+
+    Trick public inStatus;
+    Trick public inStart;
+    uint256 public written;
+
+    constructor(uint8 status, uint64 start) {
+        i_status = status;
+        i_start = start;
+    }
+
+    function meddle(Trick status, Trick start) external {
+        inStatus = status;
+        inStart = start;
+    }
+
+    function getGameStatus(uint256 gameId) external returns (uint8) {
+        _do(inStatus, gameId);
+        return i_status;
+    }
+
+    function getGameStart(uint256 gameId) external returns (uint64) {
+        _do(inStart, gameId);
+        return i_start;
+    }
+
+    function _do(Trick trick, uint256 gameId) private {
+        if (trick == Trick.Writes) ++written;
+        if (trick == Trick.CallsBack) IOspexRecorder(msg.sender).seal(gameId, "format", "commitment");
+    }
+}

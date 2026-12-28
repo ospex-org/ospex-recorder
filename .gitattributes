@@ -1,0 +1,2 @@
+# The same bytes on every platform, because the compiler hashes the sources into the contract's code.
+* text=auto eol=lf
