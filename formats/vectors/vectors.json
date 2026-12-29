@@ -598,6 +598,78 @@
       "reason": "words: it holds the hidden character U+E0041"
     },
     {
+      "file": "a-noncharacter.entry",
+      "reason": "words: it holds the hidden character U+FDD0"
+    },
+    {
+      "file": "a-noncharacter-of-plane-0.entry",
+      "reason": "words: it holds the hidden character U+FFFE"
+    },
+    {
+      "file": "a-noncharacter-of-plane-1.entry",
+      "reason": "words: it holds the hidden character U+1FFFF"
+    },
+    {
+      "file": "a-noncharacter-of-plane-2.entry",
+      "reason": "words: it holds the hidden character U+2FFFE"
+    },
+    {
+      "file": "a-noncharacter-of-plane-3.entry",
+      "reason": "words: it holds the hidden character U+3FFFF"
+    },
+    {
+      "file": "a-noncharacter-of-plane-4.entry",
+      "reason": "words: it holds the hidden character U+4FFFE"
+    },
+    {
+      "file": "a-noncharacter-of-plane-5.entry",
+      "reason": "words: it holds the hidden character U+5FFFF"
+    },
+    {
+      "file": "a-noncharacter-of-plane-6.entry",
+      "reason": "words: it holds the hidden character U+6FFFE"
+    },
+    {
+      "file": "a-noncharacter-of-plane-7.entry",
+      "reason": "words: it holds the hidden character U+7FFFF"
+    },
+    {
+      "file": "a-noncharacter-of-plane-8.entry",
+      "reason": "words: it holds the hidden character U+8FFFE"
+    },
+    {
+      "file": "a-noncharacter-of-plane-9.entry",
+      "reason": "words: it holds the hidden character U+9FFFF"
+    },
+    {
+      "file": "a-noncharacter-of-plane-10.entry",
+      "reason": "words: it holds the hidden character U+AFFFE"
+    },
+    {
+      "file": "a-noncharacter-of-plane-11.entry",
+      "reason": "words: it holds the hidden character U+BFFFF"
+    },
+    {
+      "file": "a-noncharacter-of-plane-12.entry",
+      "reason": "words: it holds the hidden character U+CFFFE"
+    },
+    {
+      "file": "a-noncharacter-of-plane-13.entry",
+      "reason": "words: it holds the hidden character U+DFFFF"
+    },
+    {
+      "file": "a-noncharacter-of-plane-14.entry",
+      "reason": "words: it holds the hidden character U+EFFFE"
+    },
+    {
+      "file": "a-noncharacter-of-plane-15.entry",
+      "reason": "words: it holds the hidden character U+FFFFF"
+    },
+    {
+      "file": "a-noncharacter-of-plane-16.entry",
+      "reason": "words: it holds the hidden character U+10FFFE"
+    },
+    {
       "file": "a-space-between-two-parts.entry",
       "reason": "a space or a line end stands outside its texts"
     },

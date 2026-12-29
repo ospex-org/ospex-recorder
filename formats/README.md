@@ -117,7 +117,8 @@ A text's length counts Unicode characters (code points). Its words are what stan
 U+0020, U+00A0, U+1680, U+2000 to U+200A, U+202F, U+205F or U+3000.
 
 No text holds a character of this list. It is written out because the classes of Unicode grow with its versions, and an
-old answer must read the same in every year.
+old answer must read the same in every year. RFC 8785 takes no text with half of a surrogate pair or with a
+noncharacter, and all 66 noncharacters of Unicode are here.
 
 | Characters | What they are |
 | --- | --- |
@@ -140,16 +141,34 @@ old answer must read the same in every year.
 | U+2060 to U+206F | Invisible operators and direction marks |
 | U+3164 | Hangul filler |
 | U+D800 to U+DFFF | Halves of surrogate pairs |
+| U+FDD0 to U+FDEF | Noncharacters |
 | U+FE00 to U+FE0F | Variation selectors |
 | U+FEFF | Mark of the byte order |
 | U+FFA0 | Half-width Hangul filler |
 | U+FFF0 to U+FFFB | Unassigned, and annotation marks |
+| U+FFFE to U+FFFF | Noncharacters |
 | U+110BD | Kaithi number sign |
 | U+110CD | Kaithi number sign above |
 | U+13430 to U+1343F | Egyptian hieroglyph joiners |
 | U+1BCA0 to U+1BCA3 | Shorthand format controls |
 | U+1D173 to U+1D17A | Musical format controls |
+| U+1FFFE to U+1FFFF | Noncharacters |
+| U+2FFFE to U+2FFFF | Noncharacters |
+| U+3FFFE to U+3FFFF | Noncharacters |
+| U+4FFFE to U+4FFFF | Noncharacters |
+| U+5FFFE to U+5FFFF | Noncharacters |
+| U+6FFFE to U+6FFFF | Noncharacters |
+| U+7FFFE to U+7FFFF | Noncharacters |
+| U+8FFFE to U+8FFFF | Noncharacters |
+| U+9FFFE to U+9FFFF | Noncharacters |
+| U+AFFFE to U+AFFFF | Noncharacters |
+| U+BFFFE to U+BFFFF | Noncharacters |
+| U+CFFFE to U+CFFFF | Noncharacters |
+| U+DFFFE to U+DFFFF | Noncharacters |
 | U+E0000 to U+E0FFF | Tags and more variation selectors |
+| U+EFFFE to U+EFFFF | Noncharacters |
+| U+FFFFE to U+FFFFF | Noncharacters |
+| U+10FFFE to U+10FFFF | Noncharacters |
 
 Some emoji are written with a joiner or a variation selector. Those are refused, and the plain ones are not.
 
