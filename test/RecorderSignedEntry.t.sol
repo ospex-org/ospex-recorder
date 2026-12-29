@@ -355,9 +355,10 @@ contract RecorderSignedEntryTest is NewEntryRules {
         _refuseUnder(wrong.commitment, SENDER, data, wrong.pick, wrong.reason);
     }
 
-    /// @dev The same entry and expiry with one of the signed fields changed, and that one alone: the commitment
-    ///      stays that of the unchanged entry, but for the fourth field, which is a sealed entry's commitment and an
-    ///      open one's answer.
+    /// @dev The same entry and expiry with one of the signed fields changed, and that one alone. The fourth field is
+    ///      a sealed entry's commitment and an open one's answer. The commitment is the one that the call would record
+    ///      under: for an open entry always that of the changed entry, and for a sealed one that of the unchanged
+    ///      entry, but for the fourth field.
     function _with(uint256 field, Action action, Pick memory pick, uint256 expiry)
         internal
         view
@@ -378,5 +379,6 @@ contract RecorderSignedEntryTest is NewEntryRules {
         } else {
             changedExpiry = expiry + 1;
         }
+        if (action == Action.Open) commitment = _commitmentFor(action, changed);
     }
 }
