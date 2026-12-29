@@ -19,8 +19,15 @@ It is not deployed yet.
   contract says that the game is verified and its start is still ahead. The recorder keeps that start with the entry.
 * `format` is an identifier of your choice, 32 bytes and not zero, that tells a reader how the answer is written.
   [`formats/`](formats/README.md) has three, for a pick by a model, by a fixed rule and by a person.
-  [`formats/names.json`](formats/names.json) gives each one's identifier, the commit that brought its page in, and the
-  SHA-256 of that page at that commit.
+  [`formats/names.json`](formats/names.json) has a row for each of the three, under its name:
+  * `id` is the identifier, the Keccak-256 of the name.
+  * `commit` is the merge that brought the format's page into `main`, and `page` is the page's path at that commit.
+  * `sha256` is the SHA-256 of the page's bytes at that commit. In a clone with the whole history,
+    `git show <commit>:<page> | sha256sum` prints it. That does not show that this commit brought the page in.
+  * A row never changes, even when the page's words are put right later. The page as it stands today can then have
+    another hash than the one in its row. A new name gets a row of its own.
+  * The check that runs on GitHub holds the names and each row's `id` and `page`, but only the form of `commit` and
+    `sha256`. It fetches the newest commit alone, so it cannot hold those two against each other.
 * `answer` is 1 to 4,096 bytes, text or not. The recorder does not read them.
 * The same entry twice is refused. Any number of different ones is not, on the same game too.
 * **Who pays:** the sender pays the network's fee. With `open` and `seal` that is the author. With the other three it
