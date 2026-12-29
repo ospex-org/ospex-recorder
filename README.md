@@ -18,6 +18,7 @@ It is not deployed yet.
 * `gameId` is a game's id in the Ospex games set, a contract on the same chain. A new entry is taken only while that
   contract says that the game is verified and its start is still ahead. The recorder keeps that start with the entry.
 * `format` is an identifier of your choice, 32 bytes and not zero, that tells a reader how the answer is written.
+  [`formats/`](formats/README.md) has three, for a pick by a model, by a fixed rule and by a person.
 * `answer` is 1 to 4,096 bytes, text or not. The recorder does not read them.
 * The same entry twice is refused. Any number of different ones is not, on the same game too.
 * **Who pays:** the sender pays the network's fee. With `open` and `seal` that is the author. With the other three it
