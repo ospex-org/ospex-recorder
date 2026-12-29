@@ -1,6 +1,6 @@
 """Says of an entry which format of this folder's page it fits, or the first reason why it fits none.
 
-    python formats/check.py            holds the page and every vector against this check
+    python formats/check.py            holds the page, its names and every vector against this check
     python formats/check.py FILE ...   says it of each file
 
 It needs Python 3.8 or later and nothing else. It ends with 0 when all is well and with 1 when something is not.
@@ -16,6 +16,8 @@ from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent
 PAGE = FOLDER / 'README.md'
+PAGE_IN_THE_REPO = 'formats/README.md'
+NAMES = FOLDER / 'names.json'
 VECTORS = FOLDER / 'vectors'
 
 MODEL = 'ospex.model-pick.v1'
@@ -118,6 +120,7 @@ MINUS_ZERO = '-0'
 
 ADDRESS = re.compile(r'0x[0-9a-f]{40}')
 SHA256 = re.compile(r'[0-9a-f]{64}')
+COMMIT = re.compile(r'[0-9a-f]{40}')
 LEAGUE = re.compile(r'[a-z0-9]{1,16}')
 PRINTABLE = re.compile(r'[ -~]*')
 RULE_NAME = re.compile(r'[a-z0-9]+(-[a-z0-9]+)*')
@@ -419,9 +422,26 @@ def verdict(data):
         return None, str(refused)
 
 
-# Every way in which the page, the list of vectors and their files do not hold with this check, and what was held.
+# The first reason why a row of names.json is not one for the format with this id, or none.
+def row_fault(identifier, row):
+    form = {
+        'id': one_of((identifier,)),
+        'commit': matches(COMMIT, '40 hex digits in lower case'),
+        'page': one_of((PAGE_IN_THE_REPO,)),
+        'sha256': sha256,
+    }
+    try:
+        has_fields(form)('its row', row)
+    except Refused as refused:
+        return str(refused)
+    return None
+
+
+# Every way in which the page, its names, the list of vectors and their files do not hold with this check, and what
+# was held.
 def check_vectors():
     page = PAGE.read_text('utf-8')
+    named = json.loads(NAMES.read_text('utf-8'))
     listed = json.loads((VECTORS / 'vectors.json').read_text('utf-8'))
     faults = []
 
@@ -443,15 +463,18 @@ def check_vectors():
         expect(f'the files in {kind}', files, sorted(vector['file'] for vector in listed[kind]))
 
     expect('the formats in the list', sorted(listed['formats']), sorted(FORMATS))
+    expect('the formats in names.json', sorted(named), sorted(FORMATS))
     for name, identifier in listed['formats'].items():
         expect(f'{name} with its id on the page', f'| `{name}` | `{identifier}` |' in page, True)
+        expect(f'{name} in names.json', row_fault(identifier, named.get(name)), None)
     rows = [tuple(int(code[2:], 16) for code in (first, last or first)) for first, last in PAGE_ROW.findall(page)]
     expect('the refused characters on the page', rows, sorted(HIDDEN + NONCHARACTERS))
     examples = PAGE_EXAMPLE.findall(page)
     shown = sorted(json.loads(each)['format'] for each in examples)
     expect('the formats of the examples on the page', shown, sorted(FORMATS))
     expect('the examples on the page that are no good vector', [each for each in examples if each not in texts], [])
-    return faults, f'{len(listed["good"])} good vectors and {len(listed["refused"])} refused ones'
+    counts = f'{len(named)} names, {len(listed["good"])} good vectors and {len(listed["refused"])} refused ones'
+    return faults, counts
 
 
 def main(files):
