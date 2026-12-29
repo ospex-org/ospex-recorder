@@ -34,6 +34,9 @@ jobs:
       - name: Check the formatting
         run: forge fmt --check
 
+      - name: Check the formats and their vectors
+        run: python3 formats/check.py
+
       - name: Build
         run: forge build --sizes
 

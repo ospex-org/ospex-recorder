@@ -16,7 +16,8 @@ auto_detect_remappings = false
 remappings = ["@openzeppelin/=lib/openzeppelin-contracts/", "forge-std/=lib/forge-std/src/"]
 # Two tests read the contract's build artifact, to hold its functions and its storage against a written list.
 extra_output = ["storageLayout"]
-fs_permissions = [{ access = "read", path = "out" }]
+# A third holds the hashes of the formats' vectors.
+fs_permissions = [{ access = "read", path = "out" }, { access = "read", path = "formats" }]
 
 [fuzz]
 runs = 1024

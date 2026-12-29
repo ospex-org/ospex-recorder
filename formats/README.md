@@ -205,7 +205,7 @@ its length, its SHA-256 and its Keccak-256. Each refused one has the reason that
 
 `python formats/check.py`, with no file named, holds all of them against its rules, and with them the three examples,
 the three ids and the list of characters on this page. It does not work out a Keccak-256: Python's own library has none,
-and its `sha3_256` is another hash.
+and its `sha3_256` is another hash. [`test/FormatVectors.t.sol`](../test/FormatVectors.t.sol) holds those.
 
 Every team, player and word in them is made up. The author's address is the one that [the main page](../README.md)
 publishes for its tests, so never use its key for anything.
