@@ -8,6 +8,7 @@ import {RecorderBase} from "./RecorderBase.sol";
 /// @dev The reveals here are sent by an account that is no author, but where a test says otherwise.
 contract RecorderRevealTest is RecorderBase {
     uint8 internal constant VOIDED = 5;
+    string internal constant TWO_BYTE_CHARACTER = unicode"é";
 
     function test_anyoneWhoHoldsTheAnswerAndTheSaltOpensASealedEntry() public {
         address[3] memory senders = [AUTHOR, SENDER, OTHER_AUTHOR];
@@ -88,11 +89,11 @@ contract RecorderRevealTest is RecorderBase {
 
     function test_aCopiedCommitmentOpensForNobody() public {
         bytes32 commitment = _commitmentFor(Action.Seal, _pick());
-        bytes memory seal = abi.encodeCall(IOspexRecorder.seal, (GAME, FORMAT, commitment));
-        assertTrue(_send(OTHER_AUTHOR, 0, seal).ok, "the copy was refused");
-        vm.warp(START);
         Pick memory copied = _pick();
         copied.author = OTHER_AUTHOR;
+        bytes memory seal = _newEntry(Action.Seal, copied, commitment);
+        _acceptUnder(commitment, OTHER_AUTHOR, seal, Action.Seal, copied, START);
+        vm.warp(START);
         _refuseAsNotSealed(copied);
         _refuseAsNotSealed(_pick());
         _assertRecord(copied, commitment, START, State.Sealed);
@@ -106,6 +107,8 @@ contract RecorderRevealTest is RecorderBase {
         _refuse(Action.Seal, _pick(), _alreadyRecorded(_key(Action.Seal, _pick())));
     }
 
+    /// @dev With any salt but its own zero, a reveal finds nothing; with zero it is refused for that, before any
+    ///      entry is looked up. So an open entry never comes as far as the check that an entry is sealed.
     function test_anOpenEntryIsNotRevealed() public {
         _accept(Action.Open, _pick(), START);
         vm.warp(START);
@@ -145,15 +148,47 @@ contract RecorderRevealTest is RecorderBase {
         );
     }
 
+    function test_anAnswerThatIsNoTextIsOpened() public {
+        _sealThenOpen(string(NO_TEXT));
+    }
+
+    function test_anAnswerWithAZeroByteIsOpened() public {
+        _sealThenOpen(string(abi.encodePacked("a", bytes1(0), "b")));
+    }
+
+    function test_theLongestAnswerInCharactersOfSeveralBytesIsOpened() public {
+        string memory answer = _repeat(TWO_BYTE_CHARACTER, MAX_ANSWER_BYTES / bytes(TWO_BYTE_CHARACTER).length);
+        assertEq(bytes(answer).length, MAX_ANSWER_BYTES);
+        _sealThenOpen(answer);
+    }
+
+    /// @dev Two things are wrong with each of these, and it is the first check's name that is given. For the last one
+    ///      the clock is set back, as no chain's is: an entry is only ever opened at its start or after it.
+    function test_ofTwoFaultsTheFirstIsNamed() public {
+        Pick memory pick = _pickSaying("");
+        pick.salt = 0;
+        _refuse(Action.Reveal, pick, abi.encodeWithSelector(IOspexRecorder.EmptyAnswer.selector));
+        pick.answer = _text(MAX_ANSWER_BYTES + 1);
+        _refuse(
+            Action.Reveal, pick, abi.encodeWithSelector(IOspexRecorder.AnswerTooLarge.selector, MAX_ANSWER_BYTES + 1)
+        );
+        pick.answer = ANSWER;
+        _refuse(Action.Reveal, pick, abi.encodeWithSelector(IOspexRecorder.ZeroSalt.selector));
+        _accept(Action.Seal, _pick(), START);
+        vm.warp(START);
+        _accept(Action.Reveal, _pick(), START);
+        vm.warp(START - 1);
+        _refuseAsNotSealed(_pick());
+    }
+
     /// @dev That it passes while the games set refuses does not show it: a read that is made and ignored would pass
-    ///      too. Every reveal that `_accept` takes is held to no call out at all.
+    ///      too. So `_accept` and `_refuse` hold every reveal to no call out at all.
     function test_aRevealCallsNobody() public {
         _accept(Action.Seal, _pick(), START);
         games.refuse(true, true);
+        _refuse(Action.Reveal, _pick(), _tooEarly(START));
         vm.warp(START);
-        Outcome memory outcome = _send(SENDER, 0, _callData(Action.Reveal, _pick()));
-        assertTrue(outcome.ok, "the call was refused");
-        assertEq(_callsOut(outcome.accesses).length, 0, "the calls out");
+        _accept(Action.Reveal, _pick(), START);
     }
 
     function test_theSavedStartHoldsWhateverTheGamesSetSaysLater() public {
@@ -181,6 +216,12 @@ contract RecorderRevealTest is RecorderBase {
         vm.warp(bound(late, start, type(uint64).max));
         _accept(Action.Reveal, pick, start);
         _refuseAsNotSealed(pick);
+    }
+
+    function _sealThenOpen(string memory answer) internal {
+        _accept(Action.Seal, _pickSaying(answer), START);
+        vm.warp(START);
+        _accept(Action.Reveal, _pickSaying(answer), START);
     }
 
     function _refuseAsNotSealed(Pick memory pick) internal {

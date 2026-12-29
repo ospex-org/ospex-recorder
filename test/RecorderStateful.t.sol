@@ -5,12 +5,14 @@ import {Test} from "forge-std/Test.sol";
 import {Action, IOspexRecorder, State} from "../src/IOspexRecorder.sol";
 import {OspexRecorder} from "../src/OspexRecorder.sol";
 import {VERIFIED} from "./Constants.sol";
+import {EntryHashes} from "./EntryHashes.sol";
 import {StandInGames} from "./StandInGames.sol";
 import {TypedData} from "./TypedData.sol";
 
 /// @dev Plays the recorder at random, a few authors on a few games with a few answers, so that calls meet each
-///      other's entries. It keeps every entry that was let in with what the recorder first said of it, reads them
-///      all again after every step, and holds every call's ending against the rules as they are written here.
+///      other's entries. It works out for itself how each call must end and what each entry must then say. It reads
+///      every entry again after every step and holds it against that, and never against what the recorder said
+///      before.
 contract RecorderPlayer is Test {
     /// @dev Which entry a step is about; each number is brought into its range.
     struct Choice {
@@ -21,7 +23,7 @@ contract RecorderPlayer is Test {
         uint256 salt;
     }
 
-    /// @dev An entry that was let in: what it is, what the recorder said of it first, and what became of it.
+    /// @dev An entry that was let in, and the start and the state that it must have now.
     struct Kept {
         address author;
         uint256 gameId;
@@ -29,19 +31,17 @@ contract RecorderPlayer is Test {
         string answer;
         bytes32 salt;
         bytes32 commitment;
-        uint64 firstStart;
-        State firstState;
-        State lastState;
-        uint256 changes;
+        uint64 start;
+        State state;
     }
 
-    /// @dev What was signed, by its author's key or by another. The signature itself is made again when it is sent:
-    ///      the same key gives the same one.
+    /// @dev What was signed, and by which author's key. The signature itself is made again when it is sent: the
+    ///      same key gives the same one.
     struct Signed {
         Choice choice;
         State state;
         uint256 expiry;
-        uint256 key;
+        uint256 signer;
     }
 
     uint256 internal constant AUTHORS = 3;
@@ -62,14 +62,16 @@ contract RecorderPlayer is Test {
     /// @dev How many of the newest signatures are drawn from. The older ones have mostly expired.
     uint256 internal constant RECENT = 4;
 
-    /// @dev The made-up key of the first author; the others' follow it.
-    uint256 internal constant FIRST_KEY = 0xA0;
-
     /// @dev Sends what others signed and opens what others sealed. It is no author of the run.
     address internal constant SENDER = address(0x5E4D);
 
     OspexRecorder internal immutable i_recorder;
     StandInGames internal immutable i_games;
+
+    /// @dev The authors, and their keys. Each key is the Keccak-256 of a text that says what it is, which is
+    ///      `an author of the random run, number ` and the author's place, so never use one for anything.
+    address[AUTHORS] internal s_accounts;
+    uint256[AUTHORS] internal s_keys;
 
     /// @dev The run's own clock: every step sets the chain's time from it.
     uint256 internal s_now = FIRST_TIME;
@@ -80,7 +82,7 @@ contract RecorderPlayer is Test {
     /// @dev An entry's place in the list, counted from one; zero for a key that nothing was let in under.
     mapping(bytes32 key => uint256 place) internal s_places;
 
-    /// @dev The entries that their own author sent or signed.
+    /// @dev The entries that came in by a call that was their own author's word, sent or signed.
     mapping(bytes32 key => bool itsAuthors) internal s_authors;
 
     /// @dev How many calls of each kind succeeded.
@@ -95,13 +97,13 @@ contract RecorderPlayer is Test {
     /// @dev How many calls ended otherwise than the rules say, either way.
     uint256 public surprises;
 
-    /// @dev How often an entry was found with another start than its first.
-    uint256 public startsChanged;
+    /// @dev How often an entry was read with another start than the games set gave when it was made.
+    uint256 public wrongStarts;
 
-    /// @dev How often an entry that was let in open was found in another state than before.
+    /// @dev How often an entry that came in open was read as anything else.
     uint256 public openEntriesChanged;
 
-    /// @dev How often a sealed entry was found changed for a second time, or into anything but opened.
+    /// @dev How often a sealed entry was read as anything but sealed before it was opened, and opened after.
     uint256 public sealedEntriesMischanged;
 
     modifier step() {
@@ -116,28 +118,32 @@ contract RecorderPlayer is Test {
         for (uint256 gameId; gameId < GAMES; ++gameId) {
             games.set(gameId, VERIFIED, uint64(FIRST_TIME + FARTHEST_START));
         }
+        for (uint256 i; i < AUTHORS; ++i) {
+            (s_accounts[i], s_keys[i]) =
+                makeAddrAndKey(string.concat("an author of the random run, number ", vm.toString(i)));
+        }
     }
 
     function open(Choice memory choice) external step {
         choice.salt = 0;
         Kept memory entry = _entry(choice, State.Open);
-        s_authors[_key(entry)] = true;
         bytes memory data = abi.encodeCall(IOspexRecorder.open, (entry.gameId, entry.format, entry.answer));
         _new(entry, entry.author, data, true);
     }
 
     function seal(Choice memory choice) external step {
         Kept memory entry = _entry(choice, State.Sealed);
-        s_authors[_key(entry)] = true;
         bytes memory data = abi.encodeCall(IOspexRecorder.seal, (entry.gameId, entry.format, entry.commitment));
         _new(entry, entry.author, data, true);
     }
 
     function sign(Choice memory choice, bool openly, uint256 signer, uint256 life) external step {
+        uint256 author = choice.author % AUTHORS;
+        signer %= AUTHORS + 1;
         s_signed.push(
             Signed({
                 choice: Choice({
-                    author: choice.author % AUTHORS,
+                    author: author,
                     game: choice.game % GAMES,
                     format: choice.format % FORMATS,
                     answer: choice.answer % ANSWERS,
@@ -145,7 +151,7 @@ contract RecorderPlayer is Test {
                 }),
                 state: openly ? State.Open : State.Sealed,
                 expiry: s_now + bound(life, 1, LONGEST_LIFE),
-                key: _authorKey(signer % (AUTHORS + 1) == AUTHORS ? choice.author : signer)
+                signer: signer == AUTHORS ? author : signer
             })
         );
     }
@@ -155,23 +161,22 @@ contract RecorderPlayer is Test {
         if (count == 0) return;
         Signed memory signed = s_signed[count - 1 - place % (count < RECENT ? count : RECENT)];
         Kept memory entry = _entry(signed.choice, signed.state);
-        bool byItsAuthor = vm.addr(signed.key) == entry.author;
-        if (byItsAuthor) s_authors[_key(entry)] = true;
-        bytes memory data = _signedCall(entry, signed.expiry, signed.key);
-        if (_new(entry, SENDER, data, byItsAuthor && s_now < signed.expiry)) ++sentForOthers;
+        bytes memory data = _signedCall(entry, signed.expiry, s_keys[signed.signer]);
+        bool itsAuthors = signed.signer == signed.choice.author && s_now < signed.expiry;
+        if (_new(entry, SENDER, data, itsAuthors)) ++sentForOthers;
     }
 
     function reveal(uint256 place, uint256 author) external step {
         if (s_kept.length == 0) return;
         Kept memory entry = s_kept[place % s_kept.length];
-        if (author % RARITY == 0) entry.author = vm.addr(_authorKey(author / RARITY));
+        if (author % RARITY == 0) entry.author = s_accounts[author / RARITY % AUTHORS];
         entry.commitment = _commitment(entry);
         uint256 found = s_places[_key(entry)];
-        bool allowed = entry.salt != 0 && found != 0 && s_kept[found - 1].lastState == State.Sealed
-            && s_now >= s_kept[found - 1].firstStart;
+        bool allowed = entry.salt != 0 && found != 0 && s_kept[found - 1].state == State.Sealed
+            && s_now >= s_kept[found - 1].start;
         bytes memory data =
             abi.encodeCall(IOspexRecorder.reveal, (entry.author, entry.gameId, entry.format, entry.answer, entry.salt));
-        _call(Action.Reveal, SENDER, data, allowed);
+        if (_call(Action.Reveal, SENDER, data, allowed) && allowed) s_kept[found - 1].state = State.Opened;
     }
 
     function wait(uint256 time) external step {
@@ -198,13 +203,14 @@ contract RecorderPlayer is Test {
     }
 
     /// @dev Of all the entries that this run can name, how many are there though their author neither sent nor
-    ///      signed them. The sender's address is looked at as an author too.
+    ///      signed them. The commitment that an author or the sender would work out is looked for under every author
+    ///      and under the sender, since a seal's can be stored under anyone just as it was given.
     function entriesOfNoAuthorsMaking() external view returns (uint256 count) {
-        for (uint256 i; i < (AUTHORS + 1) * GAMES * FORMATS * ANSWERS * SALTS; ++i) {
-            uint256 author = i / (GAMES * FORMATS * ANSWERS * SALTS);
+        uint256 choices = GAMES * FORMATS * ANSWERS * SALTS;
+        for (uint256 i; i < (AUTHORS + 1) * choices; ++i) {
             Kept memory entry = _entry(
                 Choice({
-                    author: author,
+                    author: 0,
                     game: i / (FORMATS * ANSWERS * SALTS),
                     format: i / (ANSWERS * SALTS),
                     answer: i / SALTS,
@@ -212,31 +218,35 @@ contract RecorderPlayer is Test {
                 }),
                 State.Absent
             );
-            if (author == AUTHORS) {
-                entry.author = SENDER;
-                entry.commitment = _commitment(entry);
+            entry.author = _authorOrSender(i / choices);
+            entry.commitment = _commitment(entry);
+            for (uint256 j; j <= AUTHORS; ++j) {
+                entry.author = _authorOrSender(j);
+                (, State state) = i_recorder.getRecord(entry.author, entry.gameId, entry.format, entry.commitment);
+                if (state != State.Absent && !s_authors[_key(entry)]) ++count;
             }
-            (, State state) = i_recorder.getRecord(entry.author, entry.gameId, entry.format, entry.commitment);
-            if (state != State.Absent && !s_authors[_key(entry)]) ++count;
         }
     }
 
-    /// @dev Sends a new entry. `mayEnter` says whether this call is its author's word, sent or signed and live.
-    function _new(Kept memory entry, address sender, bytes memory data, bool mayEnter) private returns (bool ok) {
-        bool gameTakesIt = !i_games.refusesStatus() && !i_games.refusesStart() && _isAhead(entry.gameId);
+    /// @dev Sends a new entry. `itsAuthors` says whether this call is its author's word, sent or signed and live. An
+    ///      entry that came in against the rules is a surprise, and is not followed.
+    function _new(Kept memory entry, address sender, bytes memory data, bool itsAuthors) private returns (bool ok) {
         bytes32 key = _key(entry);
-        Action action = entry.firstState == State.Open ? Action.Open : Action.Seal;
-        ok = _call(action, sender, data, mayEnter && gameTakesIt && s_places[key] == 0);
-        if (!ok) return false;
-        (entry.firstStart, entry.lastState) =
-            i_recorder.getRecord(entry.author, entry.gameId, entry.format, entry.commitment);
-        if (entry.lastState != entry.firstState) ++surprises;
+        entry.start = _startAhead(entry.gameId);
+        bool allowed = itsAuthors && entry.start != 0 && s_places[key] == 0;
+        ok = _call(entry.state == State.Open ? Action.Open : Action.Seal, sender, data, allowed);
+        if (ok && itsAuthors) s_authors[key] = true;
+        if (!ok || !allowed) return ok;
         s_kept.push(entry);
         s_places[key] = s_kept.length;
     }
 
-    function _isAhead(uint256 gameId) private view returns (bool) {
-        return i_games.getGameStatus(gameId) == VERIFIED && s_now < i_games.getGameStart(gameId);
+    /// @dev The start that the games set gives for a game that takes entries now, and zero for any other game.
+    function _startAhead(uint256 gameId) private view returns (uint64 start) {
+        if (i_games.refusesStatus() || i_games.refusesStart()) return 0;
+        if (i_games.getGameStatus(gameId) != VERIFIED) return 0;
+        start = i_games.getGameStart(gameId);
+        if (s_now >= start) return 0;
     }
 
     function _call(Action action, address sender, bytes memory data, bool allowed) private returns (bool ok) {
@@ -252,27 +262,29 @@ contract RecorderPlayer is Test {
             Kept storage entry = s_kept[i];
             (uint64 start, State state) =
                 i_recorder.getRecord(entry.author, entry.gameId, entry.format, entry.commitment);
-            if (start != entry.firstStart) ++startsChanged;
-            if (state == entry.lastState) continue;
-            entry.lastState = state;
-            ++entry.changes;
-            if (entry.firstState == State.Open) ++openEntriesChanged;
-            else if (entry.changes > 1 || state != State.Opened) ++sealedEntriesMischanged;
+            if (start != entry.start) ++wrongStarts;
+            if (state == entry.state) continue;
+            if (entry.state == State.Open) ++openEntriesChanged;
+            else ++sealedEntriesMischanged;
         }
     }
 
     function _entry(Choice memory choice, State state) private view returns (Kept memory entry) {
-        entry.author = vm.addr(_authorKey(choice.author));
+        entry.author = s_accounts[choice.author % AUTHORS];
         entry.gameId = choice.game % GAMES;
         entry.format = bytes32(1 + choice.format % FORMATS);
         entry.answer = vm.toString(choice.answer % ANSWERS);
         entry.salt = bytes32(choice.salt % SALTS);
         entry.commitment = _commitment(entry);
-        entry.firstState = state;
+        entry.state = state;
+    }
+
+    function _authorOrSender(uint256 place) private view returns (address) {
+        return place == AUTHORS ? SENDER : s_accounts[place];
     }
 
     function _signedCall(Kept memory e, uint256 expiry, uint256 key) private view returns (bytes memory) {
-        if (e.firstState == State.Open) {
+        if (e.state == State.Open) {
             bytes memory forOpen = _sign(key, TypedData.openFields(e.author, e.gameId, e.format, e.answer, expiry));
             return abi.encodeCall(IOspexRecorder.openFor, (e.author, e.gameId, e.format, e.answer, expiry, forOpen));
         }
@@ -284,22 +296,27 @@ contract RecorderPlayer is Test {
         return TypedData.sign(key, TypedData.digest(address(i_recorder), fields));
     }
 
-    function _authorKey(uint256 author) private pure returns (uint256) {
-        return FIRST_KEY + author % AUTHORS;
-    }
-
-    function _commitment(Kept memory entry) private view returns (bytes32) {
-        return i_recorder.commitmentOf(entry.author, entry.gameId, entry.format, entry.answer, entry.salt);
+    function _commitment(Kept memory e) private view returns (bytes32) {
+        return
+            EntryHashes.commitment(
+                address(i_recorder), address(i_games), e.author, e.gameId, e.format, e.answer, e.salt
+            );
     }
 
     function _key(Kept memory entry) private pure returns (bytes32) {
-        return keccak256(abi.encode(entry.author, entry.gameId, entry.format, entry.commitment));
+        return EntryHashes.key(entry.author, entry.gameId, entry.format, entry.commitment);
     }
 }
 
 contract RecorderStatefulTest is Test {
     /// @dev The draw that has `reveal` name the run's second author, whose entry it is not.
     uint256 internal constant SECOND_AUTHOR = 3;
+
+    /// @dev A draw that leaves the way clear, and one that does not.
+    uint256 internal constant CLEAR = 1;
+    uint256 internal constant BARRED = 0;
+
+    uint256 internal constant MOST = type(uint256).max;
 
     RecorderPlayer internal player;
 
@@ -325,9 +342,9 @@ contract RecorderStatefulTest is Test {
     }
 
     function invariant_theRulesHoldAfterEveryStep() public view {
-        assertEq(player.startsChanged(), 0, "a saved start changed");
+        assertEq(player.wrongStarts(), 0, "a saved start is not the one that the games set gave");
         assertEq(player.openEntriesChanged(), 0, "an open entry changed");
-        assertEq(player.sealedEntriesMischanged(), 0, "a sealed entry changed twice, or into anything but opened");
+        assertEq(player.sealedEntriesMischanged(), 0, "a sealed entry is not as its reveals left it");
         assertEq(player.surprises(), 0, "a call ended otherwise than the rules say");
     }
 
@@ -337,18 +354,18 @@ contract RecorderStatefulTest is Test {
         player.open(choice);
         choice.salt = 1;
         player.seal(choice);
-        player.sign(choice, true, 0, 0);
+        player.sign(choice, true, 0, MOST);
         choice.answer = 1;
-        player.sign(choice, true, 0, type(uint256).max);
-        player.sign(choice, false, 0, type(uint256).max);
-        player.sign(choice, false, 1, type(uint256).max);
+        player.sign(choice, true, 0, MOST);
+        player.sign(choice, false, 0, MOST);
+        player.sign(choice, false, 1, MOST);
         for (uint256 i; i < 4; ++i) {
             player.sendSigned(i);
         }
         player.sendSigned(1);
         player.reveal(1, 0);
         for (uint256 i; i < 6; ++i) {
-            player.wait(type(uint256).max);
+            player.wait(MOST);
         }
         player.reveal(1, SECOND_AUTHOR);
         player.reveal(1, 0);
@@ -356,17 +373,34 @@ contract RecorderStatefulTest is Test {
         player.reveal(0, 0);
         choice.salt = 2;
         player.seal(choice);
-        assertEq(player.succeeded(Action.Open), 2);
-        assertEq(player.succeeded(Action.Seal), 2);
+        _assertEndings({opens: 2, seals: 2, bySignature: 2, refusals: 9});
+        assertEq(uint8(player.kept(0).state), uint8(State.Open));
+        assertEq(uint8(player.kept(1).state), uint8(State.Opened));
+
+        player.changeGame(0, 0, CLEAR, MOST);
+        player.sign(choice, false, 0, 1);
+        player.wait(1);
+        player.sendSigned(0);
+        player.silenceGames(true, BARRED);
+        player.seal(choice);
+        player.silenceGames(true, CLEAR);
+        player.changeGame(0, 1, BARRED, MOST);
+        player.seal(choice);
+        player.changeGame(0, 0, CLEAR, MOST);
+        player.seal(choice);
+        _assertEndings({opens: 2, seals: 3, bySignature: 2, refusals: 12});
+    }
+
+    /// @dev How the calls so far have ended: these many well, one reveal among them, and the rest refused, each as
+    ///      the rules say.
+    function _assertEndings(uint256 opens, uint256 seals, uint256 bySignature, uint256 refusals) internal view {
+        assertEq(player.succeeded(Action.Open), opens);
+        assertEq(player.succeeded(Action.Seal), seals);
         assertEq(player.succeeded(Action.Reveal), 1);
-        assertEq(player.sentForOthers(), 2);
-        assertEq(player.refused(), 9);
-        assertEq(player.surprises(), 0);
-        assertEq(player.keptCount(), 4);
-        assertEq(uint8(player.kept(0).lastState), uint8(State.Open));
-        assertEq(player.kept(0).changes, 0);
-        assertEq(uint8(player.kept(1).lastState), uint8(State.Opened));
-        assertEq(player.kept(1).changes, 1);
+        assertEq(player.sentForOthers(), bySignature);
+        assertEq(player.refused(), refusals);
+        assertEq(player.keptCount(), opens + seals);
         assertEq(player.entriesOfNoAuthorsMaking(), 0);
+        invariant_theRulesHoldAfterEveryStep();
     }
 }

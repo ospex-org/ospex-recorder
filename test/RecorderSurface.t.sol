@@ -21,13 +21,19 @@ contract RecorderSurfaceTest is RecorderBase {
     uint8 internal constant DELEGATECALL = 0xf4;
     uint8 internal constant CREATE2 = 0xf5;
     uint8 internal constant STATICCALL = 0xfa;
+    uint8 internal constant INVALID = 0xfe;
     uint8 internal constant SELFDESTRUCT = 0xff;
 
     /// @dev The two reads of the games set, and the signature check.
     uint256 internal constant STATIC_CALLS = 3;
 
-    /// @dev How many bytes at the end of the code hold the length of the compiler's note before them.
+    /// @dev The compiler ends all code that it makes with a note, and then the note's length in two bytes. The note
+    ///      is a map of two names: `ipfs` with a hash of 34 bytes, whose first two say what kind it is, and `solc`
+    ///      with the version, 0.8.26.
     uint256 internal constant NOTE_LENGTH_BYTES = 2;
+    uint256 internal constant NOTE_BYTES = 51;
+    bytes internal constant NOTE_BEGINS = hex"a2646970667358221220";
+    bytes internal constant NOTE_ENDS = hex"64736f6c634300081a";
 
     /// @dev The mark of a signing domain that has a name, a version, a chain and a contract, and no salt.
     bytes1 internal constant DOMAIN_FIELDS = 0x0f;
@@ -44,14 +50,35 @@ contract RecorderSurfaceTest is RecorderBase {
         assertEq(new OspexRecorder(address(games)).games(), address(games));
     }
 
-    function test_theConstructorStoresNothing() public {
+    /// @dev The first access is the deployment itself. After it come only looks at whether there is code at the games
+    ///      address, which are no calls.
+    function test_deployingStoresNothingAndCallsNobody() public {
         vm.startStateDiffRecording();
         new OspexRecorder(address(games));
         VmSafe.AccountAccess[] memory accesses = vm.stopAndReturnStateDiff();
         assertEq(uint8(accesses[0].kind), uint8(VmSafe.AccountAccessKind.Create));
         for (uint256 i; i < accesses.length; ++i) {
-            assertEq(accesses[i].storageAccesses.length, 0);
+            assertEq(accesses[i].storageAccesses.length, 0, "a word stored or read in deploying");
+            if (i == 0) continue;
+            assertGt(uint8(accesses[i].kind), uint8(VmSafe.AccountAccessKind.SelfDestruct), "a call in deploying");
         }
+    }
+
+    /// @dev This sees the ways that no deployment here goes. The code that deploys is the constructor's own, which
+    ///      ends in an instruction that stops, and then the code that it leaves behind, in which the values fixed at
+    ///      deployment are still zero.
+    function test_theConstructorsCodeHoldsNoCall() public view {
+        bytes memory all = type(OspexRecorder).creationCode;
+        bytes memory left = address(recorder).code;
+        uint256 end = all.length - left.length;
+        bool same = uint8(all[end - 1]) == INVALID;
+        for (uint256 i; i < left.length; ++i) {
+            same = same && (all[end + i] == left[i] || all[end + i] == 0);
+        }
+        assertTrue(same, "where the constructor's own code ends");
+        uint256[256] memory count = _countOpcodes(all, end);
+        assertEq(count[STATICCALL], 0, "static calls");
+        _assertNoOtherCall(count);
     }
 
     function test_theWholeListOfFunctions() public view {
@@ -66,11 +93,15 @@ contract RecorderSurfaceTest is RecorderBase {
             "seal(uint256,bytes32,bytes32)",
             "sealFor(address,uint256,bytes32,bytes32,uint256,bytes)"
         ];
-        string[] memory built = vm.parseJsonKeys(vm.readFile(ARTIFACT), ".methodIdentifiers");
+        string memory artifact = vm.readFile(ARTIFACT);
+        string[] memory built = vm.parseJsonKeys(artifact, ".methodIdentifiers");
         assertEq(built.length, written.length, "how many functions");
         for (uint256 i; i < written.length; ++i) {
             assertTrue(_holds(built, written[i]), written[i]);
         }
+        assertEq(_countKind(artifact, "function"), written.length, "how many functions the ABI has");
+        assertEq(_countKind(artifact, "fallback"), 0, "a function that takes what is no other's");
+        assertEq(_countKind(artifact, "receive"), 0, "a function that takes a plain transfer");
     }
 
     /// @dev The two texts are the signing domain's, for a name or a version too long to stand in the code. Both of
@@ -107,8 +138,11 @@ contract RecorderSurfaceTest is RecorderBase {
 
     function test_aPlainTransferIsRefused() public {
         vm.deal(AUTHOR, 1 ether);
-        assertFalse(_send(AUTHOR, 1, "").ok, "a transfer was taken");
-        assertFalse(_send(AUTHOR, 0, "").ok, "an empty call was taken");
+        for (uint256 value; value < 2; ++value) {
+            Outcome memory outcome = _send(AUTHOR, value, "");
+            assertFalse(outcome.ok, "a call with no data was taken");
+            assertEq(outcome.logs.length, 0, "an event from a refused call");
+        }
         assertEq(address(recorder).balance, 0, "value was taken");
     }
 
@@ -141,12 +175,10 @@ contract RecorderSurfaceTest is RecorderBase {
     }
 
     function test_theCodeCallsOutOnlyByStaticCalls() public view {
-        uint256[256] memory count = _countOpcodes(address(recorder).code);
+        bytes memory code = address(recorder).code;
+        uint256[256] memory count = _countOpcodes(code, _noteStart(code));
         assertEq(count[STATICCALL], STATIC_CALLS, "static calls");
-        uint8[6] memory never = [CREATE, CALL, CALLCODE, DELEGATECALL, CREATE2, SELFDESTRUCT];
-        for (uint256 i; i < never.length; ++i) {
-            assertEq(count[never[i]], 0, vm.toString(bytes1(never[i])));
-        }
+        _assertNoOtherCall(count);
     }
 
     function test_anEntryThatIsNotThereReadsAsZero() public view {
@@ -190,12 +222,12 @@ contract RecorderSurfaceTest is RecorderBase {
         assertNotEq(_commitmentHere(pick), here, "another games set");
     }
 
-    function testFuzz_commitmentOf(Pick memory pick, uint64 chain, address gamesAddress) public {
-        vm.assume(gamesAddress.code.length == 0 && uint160(gamesAddress) > type(uint16).max);
-        vm.etch(gamesAddress, address(games).code);
-        recorder = new OspexRecorder(gamesAddress);
+    function testFuzz_commitmentOf(Pick memory pick, uint64 chain, address givenGames) public {
+        vm.assume(givenGames.code.length == 0 && uint160(givenGames) > type(uint16).max);
+        vm.etch(givenGames, address(games).code);
+        _deploy(givenGames);
         vm.chainId(bound(chain, 1, type(uint64).max - 1));
-        assertEq(_commitmentHere(pick), _commitment(pick, pick.salt));
+        assertEq(_commitmentHere(pick), _commitment(pick, pick.salt, givenGames));
     }
 
     function _commitmentHere(Pick memory pick) internal view returns (bytes32) {
@@ -225,15 +257,48 @@ contract RecorderSurfaceTest is RecorderBase {
         return false;
     }
 
-    /// @dev How often each instruction stands in the code, with the data that a push carries stepped over and the
-    ///      compiler's note at the end left out.
-    function _countOpcodes(bytes memory code) internal pure returns (uint256[256] memory count) {
-        uint256 noteLength = (uint256(uint8(code[code.length - NOTE_LENGTH_BYTES])) << 8) | uint8(code[code.length - 1]);
-        uint256 end = code.length - NOTE_LENGTH_BYTES - noteLength;
-        for (uint256 i; i < end; ++i) {
-            uint8 opcode = uint8(code[i]);
+    /// @dev How many items of one kind the contract's ABI has.
+    function _countKind(string memory artifact, string memory kind) internal view returns (uint256 count) {
+        string memory item = ".abi[0]";
+        for (uint256 i; vm.keyExistsJson(artifact, item); ++i) {
+            string memory found = vm.parseJsonString(artifact, string.concat(item, ".type"));
+            if (keccak256(bytes(found)) == keccak256(bytes(kind))) ++count;
+            item = string.concat(".abi[", vm.toString(i + 1), "]");
+        }
+    }
+
+    function _assertNoOtherCall(uint256[256] memory count) internal pure {
+        uint8[6] memory never = [CREATE, CALL, CALLCODE, DELEGATECALL, CREATE2, SELFDESTRUCT];
+        for (uint256 i; i < never.length; ++i) {
+            assertEq(count[never[i]], 0, vm.toString(bytes1(never[i])));
+        }
+    }
+
+    /// @dev How often each instruction stands in the code before `end`, with the data that a push carries stepped
+    ///      over. The last instruction ends where the code does, or the steps were wrong.
+    function _countOpcodes(bytes memory code, uint256 end) internal pure returns (uint256[256] memory count) {
+        uint256 i;
+        while (i < end) {
+            uint8 opcode = uint8(code[i++]);
             ++count[opcode];
             if (opcode > PUSH0 && opcode <= PUSH32) i += opcode - PUSH0;
+        }
+        assertEq(i, end, "where the last instruction ends");
+    }
+
+    /// @dev Where the compiler's note begins. What stands there must be that note, or code would be left out unread.
+    function _noteStart(bytes memory code) internal pure returns (uint256 start) {
+        uint256 noteEnd = code.length - NOTE_LENGTH_BYTES;
+        assertEq(_part(code, noteEnd, NOTE_LENGTH_BYTES), abi.encodePacked(uint16(NOTE_BYTES)), "the note's length");
+        start = noteEnd - NOTE_BYTES;
+        assertEq(_part(code, start, NOTE_BEGINS.length), NOTE_BEGINS, "how the note begins");
+        assertEq(_part(code, noteEnd - NOTE_ENDS.length, NOTE_ENDS.length), NOTE_ENDS, "how the note ends");
+    }
+
+    function _part(bytes memory code, uint256 start, uint256 length) internal pure returns (bytes memory part) {
+        part = new bytes(length);
+        for (uint256 i; i < length; ++i) {
+            part[i] = code[start + i];
         }
     }
 }

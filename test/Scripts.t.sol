@@ -4,13 +4,12 @@ pragma solidity 0.8.26;
 import {Deploy} from "../script/Deploy.s.sol";
 import {ReadBack} from "../script/ReadBack.s.sol";
 import {Action, GameRead, IOspexRecorder, State} from "../src/IOspexRecorder.sol";
-import {VERIFIED} from "./Constants.sol";
+import {SCORED, VERIFIED} from "./Constants.sol";
 import {RecorderBase} from "./RecorderBase.sol";
 
-/// @dev What the two scripts refuse, and what they let through. The deployment itself is not run here.
+/// @dev What the two scripts refuse, and what they let through. No deployment is made here: `run` is only called
+///      where it must refuse before it comes to one.
 contract ScriptsTest is RecorderBase {
-    uint8 internal constant SCORED = 4;
-
     Deploy internal deploy;
     ReadBack internal readBack;
 
@@ -25,32 +24,28 @@ contract ScriptsTest is RecorderBase {
     }
 
     function test_deploy_anAddressWithNoContractIsRefused() public {
-        vm.expectRevert(abi.encodeWithSelector(IOspexRecorder.GamesNotContract.selector, AUTHOR));
-        deploy.check(AUTHOR, GAME);
+        _refuseDeploy(AUTHOR, abi.encodeWithSelector(IOspexRecorder.GamesNotContract.selector, AUTHOR));
     }
 
     function test_deploy_aContractThatIsNoGamesSetIsRefused() public {
-        vm.expectRevert(_readFailed(GAME, GameRead.Status));
-        deploy.check(address(recorder), GAME);
+        _refuseDeploy(address(recorder), _readFailed(GAME, GameRead.Status));
     }
 
     function test_deploy_eachReadMustAnswer() public {
         games.refuse(true, false);
-        vm.expectRevert(_readFailed(GAME, GameRead.Status));
-        deploy.check(address(games), GAME);
+        _refuseDeploy(address(games), _readFailed(GAME, GameRead.Status));
         games.refuse(false, true);
-        vm.expectRevert(_readFailed(GAME, GameRead.Start));
-        deploy.check(address(games), GAME);
+        _refuseDeploy(address(games), _readFailed(GAME, GameRead.Start));
     }
 
-    function test_deploy_theGameMustBeLive() public {
+    function test_deploy_theGameMustBeVerified() public {
         games.set(GAME, SCORED, START);
-        vm.expectRevert(_notVerified(GAME, SCORED));
-        deploy.check(address(games), GAME);
-        games.set(GAME, VERIFIED, START);
+        _refuseDeploy(address(games), _notVerified(GAME, SCORED));
+    }
+
+    function test_deploy_theGameMustNotHaveStarted() public {
         vm.warp(START);
-        vm.expectRevert(_tooLate(GAME, START));
-        deploy.check(address(games), GAME);
+        _refuseDeploy(address(games), _tooLate(GAME, START));
     }
 
     function test_readBack_thisBuildPasses() public {
@@ -79,12 +74,31 @@ contract ScriptsTest is RecorderBase {
     }
 
     function test_readBack_anEntryWhereNoneCanBeIsRefused() public {
+        _refuseEntryWhereNoneCanBe(START, State.Open);
+    }
+
+    function test_readBack_aStartWithNoStateIsRefused() public {
+        _refuseEntryWhereNoneCanBe(START, State.Absent);
+    }
+
+    function test_readBack_aStateWithNoStartIsRefused() public {
+        _refuseEntryWhereNoneCanBe(0, State.Open);
+    }
+
+    /// @dev Neither the check nor the deployment itself goes through with this games address.
+    function _refuseDeploy(address givenGames, bytes memory reason) internal {
+        vm.expectRevert(reason);
+        deploy.check(givenGames, GAME);
+        vm.expectRevert(reason);
+        deploy.run(givenGames, GAME);
+    }
+
+    /// @dev A recorder that reads this for the entry that nobody can make is refused.
+    function _refuseEntryWhereNoneCanBe(uint64 start, State state) internal {
         vm.mockCall(
-            address(recorder),
-            abi.encodeCall(IOspexRecorder.getRecord, (address(0), 0, 0, 0)),
-            abi.encode(START, State.Open)
+            address(recorder), abi.encodeCall(IOspexRecorder.getRecord, (address(0), 0, 0, 0)), abi.encode(start, state)
         );
-        vm.expectRevert(abi.encodeWithSelector(ReadBack.EntryWhereNoneCanBe.selector, START, State.Open));
+        vm.expectRevert(abi.encodeWithSelector(ReadBack.EntryWhereNoneCanBe.selector, start, state));
         readBack.run(address(recorder), GAME);
     }
 }

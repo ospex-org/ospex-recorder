@@ -7,9 +7,10 @@ import {IGames} from "./IGames.sol";
 import {Action, GameRead, IOspexRecorder, State} from "./IOspexRecorder.sol";
 
 /// @title The recorder
-/// @dev The only calls out are static: the two reads of the games set, and the chain's own signature check. So
-///      nothing can come back in, and there is no guard against it. The functions `_open` and `_seal` take the
-///      author as an argument. Each way in gives them the sender, or an author whose signature it has checked.
+/// @dev The only calls out are static: the two reads of the games set, and the chain's own signature check. A games
+///      set can call back in during its read, but nothing inside a static call can change the recorder's state or
+///      send an event. That is why there is no guard. The functions `_open` and `_seal` take the author as an
+///      argument. Each way in gives them the sender, or an author whose signature it has checked.
 contract OspexRecorder is IOspexRecorder, EIP712 {
     /// @dev What is stored for an entry, in one word.
     struct Entry {

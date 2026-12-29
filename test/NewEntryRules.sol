@@ -3,21 +3,25 @@ pragma solidity 0.8.26;
 
 import {IGames} from "../src/IGames.sol";
 import {Action, GameRead, IOspexRecorder, State} from "../src/IOspexRecorder.sol";
-import {OspexRecorder} from "../src/OspexRecorder.sol";
-import {VERIFIED} from "./Constants.sol";
+import {SCORED, UNVERIFIED, VERIFIED} from "./Constants.sol";
 import {RecorderBase} from "./RecorderBase.sol";
-import {MeddlingGames} from "./StandInGames.sol";
+import {MeddlingGames, StandInGames} from "./StandInGames.sol";
 
 /// @dev When a new entry is let in, and when it is not. The rules are the same for an open entry and a sealed one,
 ///      and for one that its author sends and one that its author signs, so each way in runs all of these tests.
 abstract contract NewEntryRules is RecorderBase {
+    /// @dev A new entry whose form is wrong in one thing, and the refusal that names it.
+    struct Formless {
+        Action action;
+        Pick pick;
+        bytes32 commitment;
+        bytes reason;
+    }
+
     uint8 internal constant LAST_STATUS = 6;
     uint256 internal constant UNKNOWN_GAME = 784;
     string internal constant THREE_BYTE_CHARACTER = unicode"€";
     bytes internal constant COMBINING_ACUTE_ACCENT = hex"cc81";
-
-    /// @dev No UTF-8: a byte that only continues a character, one that begins none, and a character cut short.
-    bytes internal constant NO_TEXT = hex"80ffe282";
 
     function test_openAndSealRecordAnEntry() public {
         _accept(Action.Open, _pick(), START);
@@ -61,6 +65,34 @@ abstract contract NewEntryRules is RecorderBase {
             _refuseAtStatus(actions[i], type(uint8).max);
             games.set(GAME, VERIFIED, START);
             _accept(actions[i], _pick(), START);
+        }
+    }
+
+    /// @dev As the real games set has it: the read of such a game's start is refused, and is never made.
+    function test_aGameWithNoStartWrittenIsNamedByItsStatus() public {
+        games.set(GAME, UNVERIFIED, 0);
+        vm.expectRevert(abi.encodeWithSelector(StandInGames.StandInRefuses.selector, GAME));
+        games.getGameStart(GAME);
+        Action[2] memory actions = _newActions();
+        for (uint256 i; i < actions.length; ++i) {
+            _refuse(actions[i], _pick(), _notVerified(GAME, UNVERIFIED));
+        }
+        games.set(GAME, VERIFIED, START);
+        for (uint256 i; i < actions.length; ++i) {
+            _accept(actions[i], _pick(), START);
+        }
+    }
+
+    function test_aGameThatIsOverIsNamedByItsStatus() public {
+        vm.warp(START);
+        games.set(GAME, SCORED, START);
+        Action[2] memory actions = _newActions();
+        for (uint256 i; i < actions.length; ++i) {
+            _refuse(actions[i], _pick(), _notVerified(GAME, SCORED));
+        }
+        games.set(GAME, VERIFIED, START + 1);
+        for (uint256 i; i < actions.length; ++i) {
+            _accept(actions[i], _pick(), START + 1);
         }
     }
 
@@ -118,7 +150,7 @@ abstract contract NewEntryRules is RecorderBase {
 
     function test_aGamesSetCanDoNothingInItsReads() public {
         MeddlingGames meddling = new MeddlingGames(VERIFIED, START);
-        recorder = new OspexRecorder(address(meddling));
+        _deploy(address(meddling));
         MeddlingGames.Trick[2] memory tricks = [MeddlingGames.Trick.Writes, MeddlingGames.Trick.CallsBack];
         Action[2] memory actions = _newActions();
         for (uint256 i; i < actions.length; ++i) {
@@ -184,16 +216,11 @@ abstract contract NewEntryRules is RecorderBase {
     }
 
     function test_seal_aCommitmentOfZeroIsRefused() public {
-        Outcome memory outcome = _seal(_pick(), bytes32(0));
-        assertFalse(outcome.ok, "a zero commitment was sealed");
-        assertEq(outcome.returned, abi.encodeWithSelector(IOspexRecorder.ZeroCommitment.selector), "the reason");
-        assertEq(outcome.logs.length, 0, "an event from a refused call");
-        _assertRecord(_pick(), bytes32(0), 0, State.Absent);
-        assertTrue(_seal(_pick(), bytes32(uint256(1))).ok, "the smallest commitment was refused");
-        _assertRecord(_pick(), bytes32(uint256(1)), START, State.Sealed);
+        _refuseFormless(_sealOfZero());
+        _acceptSeal(_pick(), bytes32(uint256(1)));
     }
 
-    function test_theFormIsCheckedBeforeTheKeyAndTheKeyBeforeTheGame() public {
+    function test_theKeyIsNamedBeforeTheGame() public {
         Action[2] memory actions = _newActions();
         for (uint256 i; i < actions.length; ++i) {
             _accept(actions[i], _pick(), START);
@@ -202,11 +229,24 @@ abstract contract NewEntryRules is RecorderBase {
         for (uint256 i; i < actions.length; ++i) {
             _refuse(actions[i], _pick(), _alreadyRecorded(_key(actions[i], _pick())));
         }
-        Pick memory formless = _pickSaying("");
-        _refuse(Action.Open, formless, abi.encodeWithSelector(IOspexRecorder.EmptyAnswer.selector));
-        formless.format = 0;
-        _refuse(Action.Open, formless, abi.encodeWithSelector(IOspexRecorder.ZeroFormat.selector));
-        _refuse(Action.Seal, formless, abi.encodeWithSelector(IOspexRecorder.ZeroFormat.selector));
+    }
+
+    function test_theFormIsNamedBeforeTheGame() public {
+        games.refuse(true, true);
+        Formless[5] memory wrong = _formless();
+        for (uint256 i; i < wrong.length; ++i) {
+            _refuseFormless(wrong[i]);
+        }
+    }
+
+    function test_theFormatIsNamedBeforeTheAnswerAndTheCommitment() public {
+        bytes memory reason = abi.encodeWithSelector(IOspexRecorder.ZeroFormat.selector);
+        Pick memory pick = _pickSaying("");
+        pick.format = 0;
+        _refuse(Action.Open, pick, reason);
+        pick.answer = _text(MAX_ANSWER_BYTES + 1);
+        _refuse(Action.Open, pick, reason);
+        _refuseFormless(Formless(Action.Seal, pick, 0, reason));
     }
 
     function test_anExactRepeatIsRefused() public {
@@ -258,15 +298,15 @@ abstract contract NewEntryRules is RecorderBase {
     function test_theSameCommitmentIsAnotherEntryUnderAnyOtherField() public {
         bytes32 commitment = _commitmentFor(Action.Seal, _pick());
         Pick memory pick = _pick();
-        assertTrue(_seal(pick, commitment).ok, "the first");
+        _acceptSeal(pick, commitment);
         pick.author = OTHER_AUTHOR;
-        assertTrue(_seal(pick, commitment).ok, "another author");
+        _acceptSeal(pick, commitment);
         pick = _pick();
         pick.gameId = OTHER_GAME;
-        assertTrue(_seal(pick, commitment).ok, "another game");
+        _acceptSeal(pick, commitment);
         pick = _pick();
         pick.format = OTHER_FORMAT;
-        assertTrue(_seal(pick, commitment).ok, "another format");
+        _acceptSeal(pick, commitment);
     }
 
     function testFuzz_aNewEntry(Pick memory pick, uint64 start, uint64 time) public {
@@ -288,7 +328,7 @@ abstract contract NewEntryRules is RecorderBase {
     }
 
     function testFuzz_anAnswerOfAnyBytes(bytes memory answer) public {
-        vm.assume(answer.length != 0);
+        vm.assume(answer.length != 0 && answer.length <= MAX_ANSWER_BYTES);
         _accept(Action.Open, _pickSaying(string(answer)), START);
     }
 
@@ -315,17 +355,41 @@ abstract contract NewEntryRules is RecorderBase {
     }
 
     /// @dev Seals `commitment` under the pick's author, game and format, whatever the pick's answer is.
-    function _seal(Pick memory pick, bytes32 commitment) internal returns (Outcome memory) {
-        return _send(_newEntrySender(pick), 0, _newEntry(Action.Seal, pick, commitment));
+    function _acceptSeal(Pick memory pick, bytes32 commitment) internal {
+        bytes memory data = _newEntry(Action.Seal, pick, commitment);
+        _acceptUnder(commitment, _newEntrySender(pick), data, Action.Seal, pick, START);
+    }
+
+    /// @dev Every way for a new entry's form to be wrong, each with all else right.
+    function _formless() internal view returns (Formless[5] memory wrong) {
+        bytes memory noFormat = abi.encodeWithSelector(IOspexRecorder.ZeroFormat.selector);
+        Pick memory pick = _pick();
+        pick.format = 0;
+        wrong[0] = Formless(Action.Open, pick, _commitmentFor(Action.Open, pick), noFormat);
+        wrong[1] = Formless(Action.Seal, pick, _commitmentFor(Action.Seal, pick), noFormat);
+        pick = _pickSaying("");
+        wrong[2] = Formless(
+            Action.Open,
+            pick,
+            _commitmentFor(Action.Open, pick),
+            abi.encodeWithSelector(IOspexRecorder.EmptyAnswer.selector)
+        );
+        pick = _pickSaying(_text(MAX_ANSWER_BYTES + 1));
+        wrong[3] = Formless(Action.Open, pick, _commitmentFor(Action.Open, pick), _tooLarge(MAX_ANSWER_BYTES + 1));
+        wrong[4] = _sealOfZero();
+    }
+
+    function _sealOfZero() internal view returns (Formless memory) {
+        return Formless(Action.Seal, _pick(), 0, abi.encodeWithSelector(IOspexRecorder.ZeroCommitment.selector));
+    }
+
+    /// @dev The usual call for an entry of this form is refused by the name of what is wrong with it.
+    function _refuseFormless(Formless memory wrong) internal {
+        bytes memory data = _newEntry(wrong.action, wrong.pick, wrong.commitment);
+        _refuseUnder(wrong.commitment, _newEntrySender(wrong.pick), data, wrong.pick, wrong.reason);
     }
 
     function _tooLarge(uint256 length) internal pure returns (bytes memory) {
         return abi.encodeWithSelector(IOspexRecorder.AnswerTooLarge.selector, length);
-    }
-
-    function _repeat(string memory unit, uint256 times) internal pure returns (string memory text) {
-        for (uint256 i; i < times; ++i) {
-            text = string.concat(text, unit);
-        }
     }
 }

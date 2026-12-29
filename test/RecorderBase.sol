@@ -7,6 +7,7 @@ import {IGames} from "../src/IGames.sol";
 import {Action, GameRead, IOspexRecorder, State} from "../src/IOspexRecorder.sol";
 import {OspexRecorder} from "../src/OspexRecorder.sol";
 import {VERIFIED} from "./Constants.sol";
+import {EntryHashes} from "./EntryHashes.sol";
 import {StandInGames} from "./StandInGames.sol";
 import {TypedData} from "./TypedData.sol";
 
@@ -44,8 +45,8 @@ abstract contract RecorderBase is Test {
     uint256 internal constant SIGNATURE_LIFE = 5 minutes;
     uint256 internal constant LETTERS = 26;
 
-    /// @dev The Keccak-256 of `OspexRecorder.answer.v1`, worked out with another tool.
-    bytes32 internal constant DOMAIN = 0x4b5c564132d18765ea281985627f24a33aad5fd5a3a800291e542a5dcd9327f9;
+    /// @dev No UTF-8: a byte that only continues a character, one that begins none, and a character cut short.
+    bytes internal constant NO_TEXT = hex"80ffe282";
 
     /// @dev The event's signature as a reader of the chain writes it.
     bytes32 internal constant RECORDED =
@@ -80,6 +81,9 @@ abstract contract RecorderBase is Test {
     StandInGames internal games;
     OspexRecorder internal recorder;
 
+    /// @dev The games set that the recorder was given, as the test knows it and not as the recorder says it.
+    address internal gamesAddress;
+
     constructor() {
         AUTHOR = _makeAuthor("author");
         OTHER_AUTHOR = _makeAuthor("other author");
@@ -89,8 +93,13 @@ abstract contract RecorderBase is Test {
         games = new StandInGames();
         games.set(GAME, VERIFIED, START);
         games.set(OTHER_GAME, VERIFIED, START);
-        recorder = new OspexRecorder(address(games));
+        _deploy(address(games));
         vm.warp(START - 1 hours);
+    }
+
+    function _deploy(address givenGames) internal {
+        recorder = new OspexRecorder(givenGames);
+        gamesAddress = givenGames;
     }
 
     function _makeAuthor(string memory name) internal returns (address author) {
@@ -125,19 +134,27 @@ abstract contract RecorderBase is Test {
         return string(text);
     }
 
-    /// @dev The nine words of a commitment laid end to end and hashed.
-    function _commitment(Pick memory pick, bytes32 salt) internal view returns (bytes32) {
-        return keccak256(
-            bytes.concat(
-                bytes.concat(DOMAIN, bytes32(block.chainid), _word(address(recorder)), _word(recorder.games())),
-                bytes.concat(_word(pick.author), bytes32(pick.gameId), pick.format, keccak256(bytes(pick.answer)), salt)
-            )
-        );
+    /// @dev One text again and again.
+    function _repeat(string memory unit, uint256 times) internal pure returns (string memory) {
+        bytes memory one = bytes(unit);
+        bytes memory text = new bytes(one.length * times);
+        for (uint256 i; i < text.length; ++i) {
+            text[i] = one[i % one.length];
+        }
+        return string(text);
+    }
+
+    /// @dev This recorder's commitment to a pick with `salt`, for the games set at `givenGames`.
+    function _commitment(Pick memory pick, bytes32 salt, address givenGames) internal view returns (bytes32) {
+        return
+            EntryHashes.commitment(
+                address(recorder), givenGames, pick.author, pick.gameId, pick.format, pick.answer, salt
+            );
     }
 
     /// @dev The commitment that a call stores or looks for: an open entry's has a salt of zero.
     function _commitmentFor(Action action, Pick memory pick) internal view returns (bytes32) {
-        return _commitment(pick, action == Action.Open ? bytes32(0) : pick.salt);
+        return _commitment(pick, action == Action.Open ? bytes32(0) : pick.salt, gamesAddress);
     }
 
     function _key(Action action, Pick memory pick) internal view returns (bytes32) {
@@ -145,11 +162,7 @@ abstract contract RecorderBase is Test {
     }
 
     function _keyOf(Pick memory pick, bytes32 commitment) internal pure returns (bytes32) {
-        return keccak256(bytes.concat(_word(pick.author), bytes32(pick.gameId), pick.format, commitment));
-    }
-
-    function _word(address account) internal pure returns (bytes32) {
-        return bytes32(uint256(uint160(account)));
+        return EntryHashes.key(pick.author, pick.gameId, pick.format, commitment);
     }
 
     function _callData(Action action, Pick memory pick) internal view returns (bytes memory) {
@@ -245,11 +258,29 @@ abstract contract RecorderBase is Test {
         _refuseCall(_senderOf(action, pick), _callData(action, pick), action, pick, reason);
     }
 
-    /// @dev The call succeeds and does all that it should and no more: its return, its one event with every field,
-    ///      its one stored word, and its calls out.
+    /// @dev The call is taken, and stores or opens the commitment that belongs to the pick.
     function _acceptCall(address sender, bytes memory data, Action action, Pick memory pick, uint64 start) internal {
+        _acceptUnder(_commitmentFor(action, pick), sender, data, action, pick, start);
+    }
+
+    /// @dev The call is refused, and what it would have changed is the entry of the pick's own commitment.
+    function _refuseCall(address sender, bytes memory data, Action action, Pick memory pick, bytes memory reason)
+        internal
+    {
+        _refuseUnder(_commitmentFor(action, pick), sender, data, pick, reason);
+    }
+
+    /// @dev The call succeeds and does all that it should and no more: its return, its one event with every field,
+    ///      its one stored word, and its calls out. `commitment` is the one that was sent, whatever the pick says.
+    function _acceptUnder(
+        bytes32 commitment,
+        address sender,
+        bytes memory data,
+        Action action,
+        Pick memory pick,
+        uint64 start
+    ) internal {
         Outcome memory outcome = _send(sender, 0, data);
-        bytes32 commitment = _commitmentFor(action, pick);
         assertTrue(outcome.ok, "the call was refused");
         assertEq(outcome.returned, action == Action.Open ? abi.encode(commitment) : bytes(""), "the return");
         _assertEvent(outcome.logs, action, pick, commitment, start);
@@ -259,18 +290,16 @@ abstract contract RecorderBase is Test {
     }
 
     /// @dev The call is refused with exactly `reason`, sends no event, calls nobody that it should not, and leaves
-    ///      the entry as it was.
-    function _refuseCall(address sender, bytes memory data, Action action, Pick memory pick, bytes memory reason)
+    ///      the entry of the commitment that was sent as it was.
+    function _refuseUnder(bytes32 commitment, address sender, bytes memory data, Pick memory pick, bytes memory reason)
         internal
-        returns (Outcome memory outcome)
     {
-        bytes32 commitment = _commitmentFor(action, pick);
         (uint64 start, State state) = recorder.getRecord(pick.author, pick.gameId, pick.format, commitment);
-        outcome = _send(sender, 0, data);
+        Outcome memory outcome = _send(sender, 0, data);
         assertFalse(outcome.ok, "the call was not refused");
         assertEq(outcome.returned, reason, "the reason");
         assertEq(outcome.logs.length, 0, "an event from a refused call");
-        _callsOut(outcome.accesses);
+        _assertCallsBefore(_callsOut(outcome.accesses), _isSigned(data), bytes4(reason));
         _assertRecord(pick, commitment, start, state);
     }
 
@@ -299,7 +328,7 @@ abstract contract RecorderBase is Test {
             if (accesses[i].kind > VmSafe.AccountAccessKind.SelfDestruct) continue;
             assertEq(uint8(accesses[i].kind), uint8(VmSafe.AccountAccessKind.StaticCall), "the kind of call");
             address called = accesses[i].account;
-            assertTrue(called == recorder.games() || called == SIGNATURE_CHECK, "who is called");
+            assertTrue(called == gamesAddress || called == SIGNATURE_CHECK, "who is called");
             calls[count++] = accesses[i];
         }
         assembly ("memory-safe") {
@@ -320,7 +349,7 @@ abstract contract RecorderBase is Test {
         assertEq(logs[0].emitter, address(recorder), "the event's sender");
         assertEq(logs[0].topics.length, 4, "the event's topics");
         assertEq(logs[0].topics[0], RECORDED, "the event's signature");
-        assertEq(logs[0].topics[1], _word(pick.author), "the event's author");
+        assertEq(logs[0].topics[1], EntryHashes.word(pick.author), "the event's author");
         assertEq(logs[0].topics[2], bytes32(pick.gameId), "the event's game");
         assertEq(logs[0].topics[3], pick.format, "the event's format");
         string memory answer = action == Action.Seal ? "" : pick.answer;
@@ -361,9 +390,27 @@ abstract contract RecorderBase is Test {
         assertEq(calls.length, action == Action.Reveal ? 0 : first + reads.length, "the calls out");
         if (signed) assertEq(calls[0].account, SIGNATURE_CHECK, "the signature check");
         for (uint256 i = first; i < calls.length; ++i) {
-            assertEq(calls[i].account, recorder.games(), "the games set");
+            assertEq(calls[i].account, gamesAddress, "the games set");
             assertEq(calls[i].data, reads[i - first], "what is asked");
         }
+    }
+
+    /// @dev A call that is refused before the games set is asked has not asked it. Where the signature or the key is
+    ///      what refuses it, a signed entry has had its signature checked; and where the form or the expiry is, or
+    ///      in a reveal, nobody at all has been called.
+    function _assertCallsBefore(VmSafe.AccountAccess[] memory calls, bool signed, bytes4 reason) private pure {
+        if (_isTheGames(reason)) return;
+        bool afterTheSignature =
+            reason == IOspexRecorder.NotSignedByAuthor.selector || reason == IOspexRecorder.AlreadyRecorded.selector;
+        assertLe(calls.length, signed && afterTheSignature ? 1 : 0, "a call out before the refusal");
+        if (calls.length != 0) assertEq(calls[0].account, SIGNATURE_CHECK, "who is called before the refusal");
+    }
+
+    /// @dev Whether a refusal comes from what the games set answered, or did not. An answer that is no value of its
+    ///      type ends the call with no reason at all.
+    function _isTheGames(bytes4 reason) private pure returns (bool) {
+        return reason == 0 || reason == IOspexRecorder.GameReadFailed.selector
+            || reason == IOspexRecorder.GameNotVerified.selector || reason == IOspexRecorder.TooLate.selector;
     }
 
     function _alreadyRecorded(bytes32 key) internal pure returns (bytes memory) {
