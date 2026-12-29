@@ -75,17 +75,22 @@ HIDDEN = (
     (0x2060, 0x206F),
     (0x3164, 0x3164),
     HALF_PAIRS,
-    (0xFDD0, 0xFDEF),
     (0xFE00, 0xFE0F),
     (0xFEFF, 0xFEFF),
     (0xFFA0, 0xFFA0),
     (0xFFF0, 0xFFFB),
-    (0xFFFE, 0xFFFF),
     (0x110BD, 0x110BD),
     (0x110CD, 0x110CD),
     (0x13430, 0x1343F),
     (0x1BCA0, 0x1BCA3),
     (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+
+# The noncharacters, all that Unicode has. RFC 8785 writes I-JSON, and I-JSON has none in a text.
+NONCHARACTERS = (
+    (0xFDD0, 0xFDEF),
+    (0xFFFE, 0xFFFF),
     (0x1FFFE, 0x1FFFF),
     (0x2FFFE, 0x2FFFF),
     (0x3FFFE, 0x3FFFF),
@@ -99,7 +104,6 @@ HIDDEN = (
     (0xBFFFE, 0xBFFFF),
     (0xCFFFE, 0xCFFFF),
     (0xDFFFE, 0xDFFFF),
-    (0xE0000, 0xE0FFF),
     (0xEFFFE, 0xEFFFF),
     (0xFFFFE, 0xFFFFF),
     (0x10FFFE, 0x10FFFF),
@@ -359,8 +363,14 @@ def text(most, most_words=None):
 def is_shown(place, code):
     if HALF_PAIRS[0] <= code <= HALF_PAIRS[1]:
         raise Refused(f'{place}: it holds half of a surrogate pair')
-    if any(first <= code <= last for first, last in HIDDEN):
+    if is_in(HIDDEN, code):
         raise Refused(f'{place}: it holds the hidden character U+{code:04X}')
+    if is_in(NONCHARACTERS, code):
+        raise Refused(f'{place}: it holds the noncharacter U+{code:04X}')
+
+
+def is_in(rows, code):
+    return any(first <= code <= last for first, last in rows)
 
 
 def players(place, value):
@@ -436,7 +446,7 @@ def check_vectors():
     for name, identifier in listed['formats'].items():
         expect(f'{name} with its id on the page', f'| `{name}` | `{identifier}` |' in page, True)
     rows = [tuple(int(code[2:], 16) for code in (first, last or first)) for first, last in PAGE_ROW.findall(page)]
-    expect('the hidden characters on the page', rows, list(HIDDEN))
+    expect('the refused characters on the page', rows, sorted(HIDDEN + NONCHARACTERS))
     examples = PAGE_EXAMPLE.findall(page)
     shown = sorted(json.loads(each)['format'] for each in examples)
     expect('the formats of the examples on the page', shown, sorted(FORMATS))

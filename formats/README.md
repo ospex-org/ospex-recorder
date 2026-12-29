@@ -117,8 +117,8 @@ A text's length counts Unicode characters (code points). Its words are what stan
 U+0020, U+00A0, U+1680, U+2000 to U+200A, U+202F, U+205F or U+3000.
 
 No text holds a character of this list. It is written out because the classes of Unicode grow with its versions, and an
-old answer must read the same in every year. RFC 8785 takes no text with half of a surrogate pair or with a
-noncharacter, and all 66 noncharacters of Unicode are here.
+old answer must read the same in every year. The noncharacters are all 66 that Unicode has, and that set
+never changes: RFC 8785 writes I-JSON, and I-JSON has none.
 
 | Characters | What they are |
 | --- | --- |

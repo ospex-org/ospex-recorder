@@ -102,6 +102,13 @@
       "bytes": 1153,
       "sha256": "72878528cdad31a4a93576426b1422b1d25283600a3961381e2e5b10ff0233a8",
       "keccak256": "0x0ecbb9ba8f585c609e1ce21339dc74ef904b377470bda27fc4d83df263e74663"
+    },
+    {
+      "file": "person-beside-the-noncharacters.entry",
+      "format": "ospex.person-pick.v1",
+      "bytes": 385,
+      "sha256": "e8c9b9632750e7de38f22cf43d78a56629f9ed6ddd4a585917b9c7a05e861a8f",
+      "keccak256": "0x1db8556a1156c5c18a6e30b3fa20b20819761dbe1991f8b9877da83bb5509ae4"
     }
   ],
   "refused": [
@@ -598,76 +605,84 @@
       "reason": "words: it holds the hidden character U+E0041"
     },
     {
-      "file": "a-noncharacter.entry",
-      "reason": "words: it holds the hidden character U+FDD0"
+      "file": "the-noncharacter-fdd0.entry",
+      "reason": "words: it holds the noncharacter U+FDD0"
     },
     {
-      "file": "a-noncharacter-of-plane-0.entry",
-      "reason": "words: it holds the hidden character U+FFFE"
+      "file": "the-noncharacter-fdef.entry",
+      "reason": "words: it holds the noncharacter U+FDEF"
     },
     {
-      "file": "a-noncharacter-of-plane-1.entry",
-      "reason": "words: it holds the hidden character U+1FFFF"
+      "file": "the-noncharacter-fffe.entry",
+      "reason": "words: it holds the noncharacter U+FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-2.entry",
-      "reason": "words: it holds the hidden character U+2FFFE"
+      "file": "the-noncharacter-ffff.entry",
+      "reason": "words: it holds the noncharacter U+FFFF"
     },
     {
-      "file": "a-noncharacter-of-plane-3.entry",
-      "reason": "words: it holds the hidden character U+3FFFF"
+      "file": "the-noncharacter-1fffe.entry",
+      "reason": "words: it holds the noncharacter U+1FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-4.entry",
-      "reason": "words: it holds the hidden character U+4FFFE"
+      "file": "the-noncharacter-2fffe.entry",
+      "reason": "words: it holds the noncharacter U+2FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-5.entry",
-      "reason": "words: it holds the hidden character U+5FFFF"
+      "file": "the-noncharacter-3fffe.entry",
+      "reason": "words: it holds the noncharacter U+3FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-6.entry",
-      "reason": "words: it holds the hidden character U+6FFFE"
+      "file": "the-noncharacter-4fffe.entry",
+      "reason": "words: it holds the noncharacter U+4FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-7.entry",
-      "reason": "words: it holds the hidden character U+7FFFF"
+      "file": "the-noncharacter-5fffe.entry",
+      "reason": "words: it holds the noncharacter U+5FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-8.entry",
-      "reason": "words: it holds the hidden character U+8FFFE"
+      "file": "the-noncharacter-6fffe.entry",
+      "reason": "words: it holds the noncharacter U+6FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-9.entry",
-      "reason": "words: it holds the hidden character U+9FFFF"
+      "file": "the-noncharacter-7fffe.entry",
+      "reason": "words: it holds the noncharacter U+7FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-10.entry",
-      "reason": "words: it holds the hidden character U+AFFFE"
+      "file": "the-noncharacter-8fffe.entry",
+      "reason": "words: it holds the noncharacter U+8FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-11.entry",
-      "reason": "words: it holds the hidden character U+BFFFF"
+      "file": "the-noncharacter-9fffe.entry",
+      "reason": "words: it holds the noncharacter U+9FFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-12.entry",
-      "reason": "words: it holds the hidden character U+CFFFE"
+      "file": "the-noncharacter-afffe.entry",
+      "reason": "words: it holds the noncharacter U+AFFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-13.entry",
-      "reason": "words: it holds the hidden character U+DFFFF"
+      "file": "the-noncharacter-bfffe.entry",
+      "reason": "words: it holds the noncharacter U+BFFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-14.entry",
-      "reason": "words: it holds the hidden character U+EFFFE"
+      "file": "the-noncharacter-cfffe.entry",
+      "reason": "words: it holds the noncharacter U+CFFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-15.entry",
-      "reason": "words: it holds the hidden character U+FFFFF"
+      "file": "the-noncharacter-dfffe.entry",
+      "reason": "words: it holds the noncharacter U+DFFFE"
     },
     {
-      "file": "a-noncharacter-of-plane-16.entry",
-      "reason": "words: it holds the hidden character U+10FFFE"
+      "file": "the-noncharacter-efffe.entry",
+      "reason": "words: it holds the noncharacter U+EFFFE"
+    },
+    {
+      "file": "the-noncharacter-ffffe.entry",
+      "reason": "words: it holds the noncharacter U+FFFFE"
+    },
+    {
+      "file": "the-noncharacter-10ffff.entry",
+      "reason": "words: it holds the noncharacter U+10FFFF"
     },
     {
       "file": "a-space-between-two-parts.entry",
