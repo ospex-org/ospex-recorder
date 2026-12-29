@@ -1,0 +1,20 @@
+{
+  "ospex.model-pick.v1": {
+    "id": "0xd37a43bb0098318ce8a9e9953542f12204d92068ed297f4527e67d9f6424d3b0",
+    "commit": "23763e47b700bdc29cc91e03f42fe9044ea14fa9",
+    "page": "formats/README.md",
+    "sha256": "36bf1ceb15d2e8ec9e426e7dcae676f95a90f9602a95b60e51b03e1ddb858d4e"
+  },
+  "ospex.rule-pick.v1": {
+    "id": "0xc1541976500603c1638f0098dabe0ebb8cccfe159dda2e71a2da9ece64e2ca8c",
+    "commit": "23763e47b700bdc29cc91e03f42fe9044ea14fa9",
+    "page": "formats/README.md",
+    "sha256": "36bf1ceb15d2e8ec9e426e7dcae676f95a90f9602a95b60e51b03e1ddb858d4e"
+  },
+  "ospex.person-pick.v1": {
+    "id": "0x6aac2478405a25d7f23b01c1ea9854723c79af4ed1b1c48da76c6c86fefdd214",
+    "commit": "23763e47b700bdc29cc91e03f42fe9044ea14fa9",
+    "page": "formats/README.md",
+    "sha256": "36bf1ceb15d2e8ec9e426e7dcae676f95a90f9602a95b60e51b03e1ddb858d4e"
+  }
+}
