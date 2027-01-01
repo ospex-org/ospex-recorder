@@ -23,6 +23,8 @@ the first reason why it fits none. [`vectors/`](vectors) has answers that fit an
 
 Every field is there, unless this page says that it is not. No other field is.
 
+There is no field for a test. The main page names the block from which entries count, and an entry before it is a test.
+
 | Field | Kind | Bounds | What it means |
 | --- | --- | --- | --- |
 | `author` | Text | `0x` and 40 hex digits in lower case | The address that the entry stands under |

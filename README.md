@@ -3,7 +3,14 @@
 A small contract that writes a pick on a game to the chain before the game starts, under the address that sent it or
 signed it. Anyone can use it. There is no money in it: it takes no bet, no fee and no token.
 
-It is not deployed yet.
+It is on Polygon as a candidate since January 1, 2027, at `0xDc27b8506FBDef5722611711aD619a622606c1EE`. It was made in
+block `100086254` from commit `5b0a193ba878558c3bb3516ec407c74004d51d7e` of this repo, for the Ospex games set at
+`0x1b424d0dDB5C4aa4551845898093ae8D58052fD3`.
+
+A candidate is a recorder in its first seven days of use on real games. The entries of those days are tests, and we
+count none of them. If no fault is found that needs other code, this contract is the recorder from then on, and this
+page will name the block from which entries count. If one is found, a new contract takes its place at another address,
+and its seven days start again. The old one stays on the chain with every entry in it, and this page keeps its address.
 
 ## The calls
 
