@@ -23,7 +23,7 @@ the first reason why it fits none. [`vectors/`](vectors) has answers that fit an
 
 Every field is there, unless this page says that it is not. No other field is.
 
-There is no field for a test. The main page names the block from which entries count, and an entry before it is a test.
+There is no field for a test. Which entries Ospex's own benchmark counts is said on the main page.
 
 | Field | Kind | Bounds | What it means |
 | --- | --- | --- | --- |
